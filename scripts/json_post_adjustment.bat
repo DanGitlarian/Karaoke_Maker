@@ -11,4 +11,4 @@ call %~dp0..\venv_whisperx\Scripts\python.exe chunks_to_karaoke.py :: turns chun
 ::%~dp0..\venv_whisperx\Scripts\python.exe finalize_karaoke.py ::creates the music video without vocals
 
 echo all done!  
-pause
+pause

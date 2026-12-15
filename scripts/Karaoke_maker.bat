@@ -30,4 +30,4 @@ call %~dp0..\venv_whisperx\Scripts\python.exe chunks_to_karaoke.py :: turns chun
 %~dp0..\venv_whisperx\Scripts\python.exe make_karaoke_videos.py ::makes a video that is the full music video whith karaoke lyrics using ffmpeg
 ::%~dp0..\venv_whisperx\Scripts\python.exe finalize_karaoke.py ::creates the music video without vocals
 
-pause
+pause

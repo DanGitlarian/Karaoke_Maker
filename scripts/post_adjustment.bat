@@ -28,4 +28,4 @@ call %~dp0..\venv_whisperx\Scripts\python.exe time_karaoke_videos.py
 ::%~dp0..\venv_whisperx\Scripts\python.exe finalize_karaoke.py ::creates the music video without vocals
 
 echo all done!  
-pause
+pause

@@ -26,4 +26,4 @@ call %~dp0..\venv_whisperx\Scripts\python.exe assign_lyrics.py
 ::call %~dp0..\venv_whisperx\Scripts\python.exe generate_genius_json.py
 ::call %~dp0..\venv_whisperx\Scripts\python.exe generate_vocal_chunks.py
 echo all done!  
-pause
+pause
