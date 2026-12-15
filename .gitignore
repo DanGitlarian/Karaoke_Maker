@@ -1,0 +1,26 @@
+# --- big downloads (get them with download_models.bat) ---
+models/
+vocal-separate-v0.0.4/
+tools/
+
+# --- environments ---
+venv_whisperx/
+*-venv/
+venv*/
+__pycache__/
+*.pyc
+
+# --- your songs / outputs / scratch ---
+Songs/
+removable/
+*.mp4
+*.wav
+*.mp3
+*.m4a
+*.zip
+*.7z
+*.lnk
+*.log
+
+# --- secrets ---
+secrets.env

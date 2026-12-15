@@ -1,0 +1,11 @@
+# Loose requirements (for reference / other setups). install.bat uses requirements-lock.txt.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+torchaudio==2.6.0+cu124
+whisperx==3.7.4
+customtkinter
+python-vlc
+requests
+beautifulsoup4
+huggingface_hub
+yt-dlp[default,curl-cffi]

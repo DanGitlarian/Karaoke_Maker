@@ -1,194 +1,93 @@
 # 🎤 Karaoke Maker
 
-An automated end-to-end Python pipeline that converts audio/video files into fully synchronized karaoke videos with styled subtitles, word-level highlight timing, and isolated instrumental backing tracks. It uses WhisperX AI voice activity detection.
+Turn a YouTube link (or any song video) into a karaoke video: vocals removed, word-by-word highlighted lyrics, with a GUI editor to fix the timing by hand.
+
+- **Vocal separation** – bundled [vocal-separate](https://github.com/jianchang512/vocal-separate) (Spleeter) server, started automatically.
+- **Word timing** – [WhisperX](https://github.com/m-bain/whisperX) with the `faster-whisper-large-v2` model, forced to your lyrics when you have them.
+- **YouTube download** – [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed inside the project venv, one click to update.
+- **Applet** – CustomTkinter + VLC editor to play lines/words and nudge timings, then render.
+
+Windows only for now (the launchers are `.bat` files and vocal-separate is a Windows build).
 
 ---
 
-## 📌 Features
+## Install
 
-- **Vocal & Instrumental Separation**: Automatically isolates background music (instrumentals) and vocals using audio source separation.
-- **Speech-to-Text Alignment**: Generates word-level timestamps using WhisperX and Pyannote Voice Activity Detection (VAD).
-- **Karaoke Subtitle Generation (`.ass`)**: Outputs Advanced SubStation Alpha format with word-level highlight tags (`\k` / `\kf`) for dynamic text highlighting.
-- **Automated Video Rendering**: Merges instrumental audio with customized karaoke subtitles into a finished MP4 video using `ffmpeg`.
+You need **Python 3.11**, **VLC media player (64-bit)** and ideally an **NVIDIA GPU** (CPU works, slowly).
 
----
-
-## ⚙️ Architecture & Pipeline Overview
-```mermaid
-graph TD
-    A[Input Audio / Video] --> B[Audio Separation]
-    C --> D[Speech Recognition & Alignment<br/>WhisperX + Pyannote VAD]
-    
-    B --> C[Vocal Track]
-    B --> E[Instrumental Track]
-    
-    D --> F[Dynamic ASS Subtitles<br/>Word-level timing tags \k]
-    
-    E --> G[FFmpeg Encoder]
-    F --> G
-
-    G --> H[Lyric Video .mp4<br/>for checking allignment]
-    G --> I[Final Karaoke Video .mp4]
-    
-
-```
-
----
-
-## 🛠️ Requirements & Dependencies
-
-### System Requirements
-- **Python**: 3.9+
-- **FFmpeg**: Must be installed and available in your system path (`PATH`).
-- **CUDA / GPU Acceleration**: Recommended for faster WhisperX transcription and stem separation.
-
-### Core Libraries
-- [WhisperX](https://github.com/m-bain/whisperX) (Timestamp alignment & transcription)
-- [PyTorch](https://pytorch.org/) (CUDA execution)
-- [ffmpeg-python](https://github.com/kkroening/ffmpeg-python) / `ffmpeg` CLI
-
----
-
-## 🚀 Quick Start & Usage
-
-### 1. Installation
-
-Clone the repository and install dependencies:
-
-```bash
-git clone [https://github.com/DanGitlarian/Karaoke_Maker.git](https://github.com/DanGitlarian/Karaoke_Maker.git)
+```bat
+git clone https://github.com/DanGitlarian/Karaoke_Maker.git
 cd Karaoke_Maker
-pip install -r requirements.txt
+install.bat
 ```
 
-### 2. Execution
+`install.bat` creates `venv_whisperx`, installs the pinned packages from `requirements-lock.txt` (CUDA 12.4 build of torch), installs yt-dlp, then opens the downloader.
 
-Run the main pipeline on your input media file:
+### Models & tools (downloaded separately)
 
-```bash
-python main.py --input "path/to/song.mp3" --output_dir "./output"
+The large files are **not in git**. Get them one at a time with:
+
+```bat
+download_models.bat
 ```
 
+| Key | What | Size | Needed? |
+|-----|------|------|---------|
+| `whisper` | faster-whisper-large-v2 → `models\` | ~3 GB | yes |
+| `separate` | vocal-separate v0.0.4 (+ ffmpeg, 2-stem model) | ~0.8 GB | yes |
+| `stems` | Spleeter 4/5-stem models | ~0.4 GB | optional |
+| `align` | WhisperX English alignment model | ~360 MB | optional (auto on first use) |
+| `ffmpeg` | ffmpeg only → `tools\` | ~100 MB | only if you skip `separate` |
+| `deno` | JS runtime yt-dlp needs for full YouTube quality → `tools\` | ~45 MB | recommended |
+| `ytdlp` | install / update yt-dlp in the venv | small | — |
 
+You can also run e.g. `download_models.bat whisper deno`. The applet has the same menu under **📦 Models & Tools**.
 
+### Secrets
 
-🎨 Subtitle Customization
+Copy `secrets.env.example` to `secrets.env` and add a [Genius API token](https://genius.com/api-clients) if you want **Fetch Lyrics**. `secrets.env` is git-ignored.
 
-The .ass subtitle files are generated with customizable styling options:
+---
 
-    Font & Size: Modify typography for high legibility.
+## Use
 
-    Highlighting Effect: Uses \k / \kf karaoke timing codes for smooth syllable/word fills.
+```bat
+start.bat
+```
 
-    Colors: Primary text color, outline, and highlight color configurations.
+**Fast path:** paste a YouTube URL → **🚀 Download & Auto-Build**. It downloads `song_video.mp4` + English captions into `Songs\input\<title>\`, separates vocals, times the words with WhisperX, builds `applet_lyrics.txt` and loads it in the editor. Tick **Render** to also produce `karaoke_video.mp4`.
 
-### 3. File Summary
+**Step by step** (buttons in the *Creator* tab, on the selected song or on all songs):
 
-#### preprocess_filenames.py
-* **Input**: Files in `Songs\input`.
+| Button | Script | In → Out |
+|---|---|---|
+| 1. Separate Vocals | `separator.py` | `song_video.mp4` → `vocals.wav`, `accompaniment.wav` |
+| 2. Fetch Lyrics (Genius) | `lyric_fetcher.py` | folder `Artist - Title` → `lyrics.txt` |
+| 3. Transcribe (WhisperX) | `transcribe_lyrics.py` | `vocals.wav` (+`lyrics.txt`) → `vocals.json` |
+| 4. Align lyrics.txt | `generate_timestamped_lyrics.py` | `vocals.json` + `lyrics.txt` → `timestamped_lyrics.txt` |
+| 5. Align Line Lyrics | `align_line_lyrics.py` | `line_lyrics.txt` + `vocals.wav` → `aligned_lyrics.txt` |
+| Clean file names / Organize | `preprocess_filenames.py` / `organize_songs.py` | loose files in `Songs\input` → song folders |
+| 🎞 Lyric Check Video | `make_karaoke_videos.py` | video + subtitles, original audio |
+| 🎬 Make Karaoke Video | `finalize_karaoke.py` | video + `accompaniment.wav` + lyrics → `karaoke_video.mp4` |
 
+Then in **Lyrics Sources** pick the best source → *Create main lyrics file* (`applet_lyrics.txt`), and fine-tune in the editor on the right. See `readme.txt` for the editor controls and `applet\readme.txt` for the architecture. Every other script in `scripts\` can be run from the *Other scripts* dropdown.
 
-* **Output**: Renamed audio/video files with clean titles.
+---
 
+## Layout
 
-* **Options**: Strips common garbage tags like `(Official Music Video)`, spaces, or special characters to standardize folder names down the line.
+```
+applet\          GUI (start with start.bat)
+scripts\         pipeline scripts; km_config.py holds all paths
+Songs\input\     one folder per song                      (git-ignored)
+models\          faster-whisper model                     (git-ignored, download)
+vocal-separate-v0.0.4\  separation server + ffmpeg        (git-ignored, download)
+tools\           deno / ffmpeg if downloaded              (git-ignored)
+venv_whisperx\   Python environment                       (git-ignored, install.bat)
+```
 
+The project no longer needs to live in `C:\Programs\Karaoke_Maker` – all paths are relative to the folder.
 
+## License
 
-
-#### separator.py (and the `vocal-separate` utility)
-* **Input**: Raw song files in `Songs\input`.
-
-
-* **Output**: Extracted vocal and instrumental stems moved into output folders.
-
-
-* **Options**: Allows splitting tracks into isolated instrumental backing and isolated vocal audio tracks.
-
-
-
-
-#### bulk_transcribe.py / transcribe_lyrics.py
-* **Input**: Vocal track stem + optional reference text (`lyrics.txt`).
-
-
-* **Output**: Raw timestamped `.json` transcript (containing word alignments).
-
-
-* **Options**:
-#### bulk_transcribe.py : Fully automatic Whisper speech-to-text.
-
-
-#### transcribe_lyrics.py : Forced alignment (aligns a pre-provided lyric text file against the vocal audio).
-
-
-#### lyric_syncer.py : Configurable for English or non-English Whisper modes.
-
-
-
-
-
-
-#### organize_songs.py
-* **Input**: Loose files, isolated audio stems, and generated `.json` alignments.
-
-
-* **Output**: Structured per-song directory layout (e.g., `Songs/input/<song_name>/`).
-
-
-* **Options**: Creates the required subfolder structure and expects `song_video.mp4` to be placed inside for final rendering.
-
-
-
-
-#### generate_vocal_chunks.py
-* **Input**: Unprocessed `.json` vocal timestamp file.
-
-
-* **Output**: Segmented `vocal_chunks.json` (broken down by sentence/phrase boundaries).
-
-
-* **Options**: Controls phrase splitting so lines don't run off the edge of the screen during playback.
-
-
-#### chunks_to_karaoke.py / json_to_karaoke.py
-* **Input**: Segmented JSON chunks or raw JSON word timestamps.
-
-
-* **Output**: Styled `.ass` (Advanced SubStation Alpha) subtitle file with `\k` karaoke highlight timing tags.
-
-
-* **Options**: Configures subtitle font styles, text colors (e.g., active highlight color), font size, and line position.
-
-
-
-
-#### make_karaoke_videos.py / finalize_karaoke.py
-* **Input**: Background video (`song_video.mp4`), `.ass` subtitle file, and instrumental audio stem.
-
-
-* **Output**: Rendered `.mp4` karaoke video.
-
-#### Options for finalization:
-#### make_karaoke_videos.py : Mixes background video with karaoke subtitles while keeping original audio/vocals.
-
-
-#### finalize_karaoke.py`: Renders the final video replacing original audio with the isolated **instrumental** track (vocal removal).
-
-
-
-#### post_adjustment.bat 
-* **Input**: Existing `.json` transcript files.
-* **Output**: Updated `.ass` subtitles without re-running stem separation or Whisper transcription.
-* **Options**: A quick editor/re-processor for manual tweaks after reviewing initial timestamps.
-
-
-
-
-📄 License
-
-Distributed under the MIT License. See LICENSE for more information.
-
-
-
-
+MIT

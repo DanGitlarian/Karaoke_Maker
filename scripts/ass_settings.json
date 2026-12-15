@@ -1,0 +1,16 @@
+{
+  "ScriptInfo": {
+    "ScriptType": "v4.00+",
+    "PlayResX": 1920,
+    "PlayResY": 1080,
+    "ScaledBorderAndShadow": "yes"
+  },
+  "StylesFormat": "Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+  "Styles": [
+    "Default,Arial,55,&H00FFFFFF,&H0000FFFF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,3,0,2,50,50,50,1"
+  ],
+  "EventsFormat": "Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+  "SecondaryColorTag": "{\\1c&H00FFFF&}",
+  "HoldTime": 0.1,
+  "LeadInTime": 2.5
+}
