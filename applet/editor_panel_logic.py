@@ -147,7 +147,7 @@ class EditorPanelLogic:
             self.range_end_sec = float(words[-1]['end'])
             self.player.set_time(int(self.range_start_sec * 1000))
             if not self.player.is_playing():
-                self.player.play()
+                self._play()
                 self.btn_play.configure(text="⏸ Pause")
 
     def play_active_word(self):
@@ -160,7 +160,7 @@ class EditorPanelLogic:
             self.range_end_sec = val_end
             self.player.set_time(int(self.range_start_sec * 1000))
             if not self.player.is_playing():
-                self.player.play()
+                self._play()
                 self.btn_play.configure(text="⏸ Pause")
         except (ValueError, TypeError):
             pass
@@ -205,7 +205,7 @@ class EditorPanelLogic:
         self.player.set_time(target_ms)
 
         if is_fine_step and was_paused:
-            self.player.play()
+            self._play()
             self.btn_play.configure(text="⏸ Pause")
             self.after(100, lambda: self._play_snippet_and_pause(target_ms))
 
@@ -848,7 +848,7 @@ class EditorPanelLogic:
             if position > 0:
                 self.player.set_time(position)
             if was_playing:
-                self.player.play()
+                self._play()
                 self.btn_play.configure(text="⏸ Pause")
         self._layout_restore = (self.after(400, restore), position, was_playing)
 
@@ -871,7 +871,7 @@ class EditorPanelLogic:
         if sys.platform.startswith("win"):
             self.player.set_hwnd(self.video_canvas.winfo_id())
 
-        self.player.play()
+        self._play()
         self.after(50, lambda: (self.player.pause(), self.btn_play.configure(text="▶ Play")))
         self.after(300, self._export_and_attach_subtitles)
 
@@ -931,7 +931,7 @@ class EditorPanelLogic:
             self.btn_play.configure(text="▶ Play")
         else:
             self.playback_mode = "full"
-            self.player.play()
+            self._play()
             self.btn_play.configure(text="⏸ Pause")
 
     def on_seek(self, value):
@@ -939,6 +939,11 @@ class EditorPanelLogic:
         if length > 0:
             target_time = int((value / 1000.0) * length)
             self.player.set_time(target_time)
+
+    def _play(self):
+        """Plays with sound. Windows remembers a mute for the app, even after a restart."""
+        self.player.audio_set_mute(False)
+        self.player.play()
 
     def on_volume_change(self, value):
         self.player.audio_set_volume(int(value))
