@@ -46,7 +46,9 @@ def burn_karaoke_video(video_path, ass_path, out_path):
 
 def process_single_folder(song_folder):
     song_name = os.path.basename(os.path.normpath(song_folder))
-    video = os.path.join(song_folder, VIDEO_NAME)
+    video = os.path.join(song_folder, "song_video_cut.mp4")     # the lyrics were cut with it
+    if not os.path.exists(video):
+        video = os.path.join(song_folder, VIDEO_NAME)
     ass = os.path.join(song_folder, "preview_lyrics.ass")   # what the applet editor exports
     ensure_preview_ass(song_folder, ass)
     if not os.path.exists(ass):

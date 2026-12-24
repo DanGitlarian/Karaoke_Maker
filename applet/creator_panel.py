@@ -22,7 +22,7 @@ TIMING_METHODS = {
 
 # Imported by other scripts, or need arguments the "Other scripts" list can't give
 HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "singers.py", "lyric_style.py", "lyric_sources.py", "lyric_aligner.py",
-                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py")
+                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py", "cut_start.py")
 
 
 class CreatorPanel(ctk.CTkFrame):
@@ -39,18 +39,20 @@ class CreatorPanel(ctk.CTkFrame):
         # ==========================================
         # --- Quick YouTube One-Button Pipeline ---
         # ==========================================
-        ctk.CTkLabel(body, text="⚡ Quick Karaoke:", font=("Arial", 12, "bold")).pack(
-            padx=6, pady=(6, 3), anchor="w")
+        quick = ctk.CTkFrame(body, fg_color="transparent", border_width=1, border_color="#666", corner_radius=8)
+        quick.pack(fill="x", padx=2, pady=(2, 8))
+        ctk.CTkLabel(quick, text="⚡ Quick Karaoke:", font=("Arial", 12, "bold")).pack(
+            padx=8, pady=(6, 3), anchor="w")
 
-        self.ent_yt_url = ctk.CTkEntry(body, placeholder_text="Artist - Song, or YouTube link")
-        self.ent_yt_url.pack(padx=6, pady=3, fill="x")
+        self.ent_yt_url = ctk.CTkEntry(quick, placeholder_text="Artist - Song, or YouTube link")
+        self.ent_yt_url.pack(padx=8, pady=3, fill="x")
 
-        self.yt_opts_frame = ctk.CTkFrame(body, fg_color="transparent")
-        self.yt_opts_frame.pack(fill="x", padx=6, pady=2)
+        self.yt_opts_frame = ctk.CTkFrame(quick, fg_color="transparent")
+        self.yt_opts_frame.pack(fill="x", padx=8, pady=2)
 
-        self.cbo_method = ctk.CTkComboBox(body, values=list(TIMING_METHODS), state="readonly", font=("Arial", 11))
+        self.cbo_method = ctk.CTkComboBox(quick, values=list(TIMING_METHODS), state="readonly", font=("Arial", 11))
         self.cbo_method.set(next(iter(TIMING_METHODS)))
-        self.cbo_method.pack(padx=6, pady=3, fill="x")
+        self.cbo_method.pack(padx=8, pady=3, fill="x")
         ToolTip(self.cbo_method, "How words are timed. Words within 0.3 s of a human, on 10 test songs:\n"
                                  "Best 93%, SRT + WhisperX 69%, WhisperX + interpolation 63%,\n"
                                  "SRT + interpolation 49% (instant).\n"
@@ -69,8 +71,8 @@ class CreatorPanel(ctk.CTkFrame):
         self.cbo_browser.pack(side="right")
         ToolTip(self.cbo_browser, "Borrow cookies from this browser (only needed for age-gated / blocked videos)")
 
-        yt_btns = ctk.CTkFrame(body, fg_color="transparent")
-        yt_btns.pack(fill="x", padx=6, pady=(3, 2))
+        yt_btns = ctk.CTkFrame(quick, fg_color="transparent")
+        yt_btns.pack(fill="x", padx=8, pady=(3, 8))
         self.btn_yt_go = ctk.CTkButton(yt_btns, text="🚀 Download & Auto-Build", fg_color="#8e44ad",
                                        hover_color="#9b59b6", text_color="white", font=("Arial", 12, "bold"),
                                        command=lambda: self.start_youtube_pipeline(download_only=False))
@@ -79,11 +81,6 @@ class CreatorPanel(ctk.CTkFrame):
                                        command=lambda: self.start_youtube_pipeline(download_only=True))
         self.btn_yt_dl.pack(side="left")
         ToolTip(self.btn_yt_dl, "Only download the video and lyrics, with quick interpolated timing")
-
-        self.btn_yt_update = ctk.CTkButton(body, text="⟳ Update yt-dlp", height=22, fg_color="#444",
-                                           font=("Arial", 11), command=self.update_ytdlp)
-        self.btn_yt_update.pack(padx=6, pady=(0, 8), fill="x")
-        ToolTip(self.btn_yt_update, "YouTube breaks yt-dlp often. Click this when downloads start failing.")
 
         # ==========================================
         # --- Pipeline steps ---
@@ -114,33 +111,11 @@ class CreatorPanel(ctk.CTkFrame):
         self._step_btn(body, "5. Align Line Lyrics (SRT lines)", "align_line_lyrics.py",
                        "line_lyrics.txt + vocals.wav -> aligned_lyrics.txt (word timing inside each SRT line)")
 
-        batch = ctk.CTkFrame(body, fg_color="transparent")
-        batch.pack(fill="x", padx=6, pady=(6, 0))
-        b1 = ctk.CTkButton(batch, text="Clean file names", fg_color="#555", font=("Arial", 11),
-                           command=lambda: self.run_pipeline_step("preprocess_filenames.py"))
-        b1.pack(side="left", fill="x", expand=True, padx=(0, 3))
-        ToolTip(b1, "Strips '(Official Video)' etc. from loose files in Songs\\input")
-        b2 = ctk.CTkButton(batch, text="Organize into folders", fg_color="#555", font=("Arial", 11),
-                           command=lambda: self.run_pipeline_step("organize_songs.py"))
-        b2.pack(side="left", fill="x", expand=True)
-        ToolTip(b2, "Loose videos in Songs\\input -> Songs\\input\\<name>\\song_video.mp4")
-
         # ==========================================
         # --- Single Song Actions ---
         # ==========================================
-        ctk.CTkLabel(body, text="Current Folder Output:", font=("Arial", 12, "bold")).pack(
+        ctk.CTkLabel(body, text="Make video (this song):", font=("Arial", 12, "bold")).pack(
             padx=6, pady=(12, 5), anchor="w")
-
-        self.cut_frame = ctk.CTkFrame(body, fg_color="transparent")
-        self.cut_frame.pack(fill="x", padx=6, pady=3)
-        ctk.CTkLabel(self.cut_frame, text="Cut (s):", font=("Arial", 11)).pack(side="left", padx=(0, 5))
-        self.ent_cut_seconds = ctk.CTkEntry(self.cut_frame, width=60, placeholder_text="0.0")
-        self.ent_cut_seconds.pack(side="left", padx=(0, 5))
-        self.ent_cut_seconds.insert(0, "0.0")
-        self.btn_cut_start = ctk.CTkButton(self.cut_frame, text="✂ Cut From Start", fg_color="#e74c3c",
-                                           hover_color="#c0392b", text_color="white", font=("Arial", 11, "bold"),
-                                           command=self.handle_cut_from_start)
-        self.btn_cut_start.pack(side="left", fill="x", expand=True)
 
         self.btn_preview_vid = ctk.CTkButton(body, text="🎞 Lyric Check Video (with vocals)", fg_color="#16a085",
                                              command=self.make_lyric_check_video)
@@ -152,6 +127,41 @@ class CreatorPanel(ctk.CTkFrame):
                                          command=self.make_karaoke_video)
         self.btn_karaoke.pack(padx=6, pady=3, fill="x")
         ToolTip(self.btn_karaoke, "song_video.mp4 + accompaniment.wav + applet lyrics -> karaoke_video.mp4")
+
+        # ==========================================
+        # --- One-time fixes ---
+        # ==========================================
+        ctk.CTkLabel(body, text="One-time fixes:", font=("Arial", 12, "bold")).pack(
+            padx=6, pady=(12, 3), anchor="w")
+
+        self.cut_frame = ctk.CTkFrame(body, fg_color="transparent")
+        self.cut_frame.pack(fill="x", padx=6, pady=3)
+        ctk.CTkLabel(self.cut_frame, text="Cut (s):", font=("Arial", 11)).pack(side="left", padx=(0, 5))
+        self.ent_cut_seconds = ctk.CTkEntry(self.cut_frame, width=60, placeholder_text="0.0")
+        self.ent_cut_seconds.pack(side="left", padx=(0, 5))
+        self.ent_cut_seconds.insert(0, "0.0")
+        self.btn_cut_start = ctk.CTkButton(self.cut_frame, text="✂ Cut From Start", fg_color="#e74c3c",
+                                           hover_color="#c0392b", text_color="white", font=("Arial", 11, "bold"),
+                                           command=self.handle_cut_from_start)
+        self.btn_cut_start.pack(side="left", fill="x", expand=True)
+        ToolTip(self.btn_cut_start, "Removes this many seconds from the start of the video, music and lyrics.\n"
+                                    "Can be repeated. The original video and music are kept.")
+
+        batch = ctk.CTkFrame(body, fg_color="transparent")
+        batch.pack(fill="x", padx=6, pady=3)
+        b1 = ctk.CTkButton(batch, text="Clean file names", fg_color="#555", font=("Arial", 11),
+                           command=lambda: self.run_pipeline_step("preprocess_filenames.py"))
+        b1.pack(side="left", fill="x", expand=True, padx=(0, 3))
+        ToolTip(b1, "Strips '(Official Video)' etc. from loose files in Songs\\input")
+        b2 = ctk.CTkButton(batch, text="Make folders", fg_color="#555", font=("Arial", 11),
+                           command=lambda: self.run_pipeline_step("organize_songs.py"))
+        b2.pack(side="left", fill="x", expand=True)
+        ToolTip(b2, "Loose videos in Songs\\input -> Songs\\input\\<name>\\song_video.mp4")
+
+        self.btn_yt_update = ctk.CTkButton(body, text="⟳ Update yt-dlp", fg_color="#444",
+                                           font=("Arial", 11), command=self.update_ytdlp)
+        self.btn_yt_update.pack(padx=6, pady=3, fill="x")
+        ToolTip(self.btn_yt_update, "YouTube breaks yt-dlp often. Click this when downloads start failing.")
 
         # ==========================================
         # --- Advanced ---
@@ -365,35 +375,24 @@ class CreatorPanel(ctk.CTkFrame):
             messagebox.showerror("Error", "Please enter a valid numeric value for seconds (e.g. 20.0).")
             return
 
-        self.log_message(f"\n--- Cutting {cut_sec}s from start of: {self.current_folder} ---\n")
-        ffmpeg = km_config.FFMPEG
+        folder = self.current_folder
+        editor = self.winfo_toplevel().right_panel
+        if editor.has_unsaved_notepad():
+            editor.save_notepad_lyrics()
+        editor.release_media()      # Windows can't replace a video that is open
+        self.btn_cut_start.configure(state="disabled", text="⏳ Cutting...")
 
-        input_video = os.path.join(self.current_folder, "song_video.mp4")
-        output_video = os.path.join(self.current_folder, "song_video_cut.mp4")
-        if os.path.exists(input_video):
-            subprocess.run([ffmpeg, "-y", "-ss", str(cut_sec), "-i", input_video, "-c", "copy", output_video],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            self.log_message("✔ Created song_video_cut.mp4\n")
+        def on_done(ok):
+            def do():
+                self.btn_cut_start.configure(state="normal", text="✂ Cut From Start")
+                if ok:      # so that a second click doesn't cut again by accident
+                    self.ent_cut_seconds.delete(0, "end")
+                    self.ent_cut_seconds.insert(0, "0.0")
+                if self.current_folder == folder:
+                    self._refresh_ui(folder)
+            self.after(0, do)
 
-        input_audio = os.path.join(self.current_folder, "accompaniment.wav")
-        output_audio = os.path.join(self.current_folder, "accompaniment_cut.wav")
-        if os.path.exists(input_audio):
-            subprocess.run([ffmpeg, "-y", "-ss", str(cut_sec), "-i", input_audio, output_audio],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            self.log_message("✔ Created accompaniment_cut.wav\n")
-
-        success, msg = FilledLyricsHandler.cut_lyrics_start(self.current_folder, cut_sec)
-        self.log_message(f"✔ {msg}\n\n")
-
-        editor = getattr(self.winfo_toplevel(), "right_panel", None)
-        if editor:
-            if hasattr(editor, "refresh_notepad"):
-                editor.refresh_notepad()
-            elif hasattr(editor, "set_folder"):
-                editor.set_folder(self.current_folder)
-
-        if success:
-            messagebox.showinfo("Success", f"Trimmed {cut_sec}s from start!\n\nAll lyric timestamps reduced by {cut_sec}s.\nNotepad reloaded.")
+        self.run_pipeline_step("cut_start.py", args=[folder, cut_sec], completion_callback=on_done)
 
     def make_lyric_check_video(self):
         if not self._require_folder():

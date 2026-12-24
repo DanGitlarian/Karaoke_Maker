@@ -729,6 +729,7 @@ class EditorPanelLogic:
         folder_name = os.path.basename(self.current_folder.rstrip(os.sep))
         paths = {
             "song": os.path.join(self.current_folder, "song_video.mp4"),
+            "cut": os.path.join(self.current_folder, "song_video_cut.mp4"),
             "lyric": os.path.join(self.current_folder, f"{folder_name}_lyric_video.mp4"),
             "karaoke": self._karaoke_path(),
             "vocals": os.path.join(self.current_folder, "vocals.wav")
@@ -736,6 +737,7 @@ class EditorPanelLogic:
 
         btns = [
             (self.btn_media_song, paths["song"]),
+            (self.btn_media_song_cut, paths["cut"]),
             (self.btn_media_lyric, paths["lyric"]),
             (self.btn_media_karaoke, paths["karaoke"]),
             (self.btn_media_vocals, paths["vocals"])
@@ -747,7 +749,9 @@ class EditorPanelLogic:
             else:
                 btn.configure(fg_color="#57606f", hover_color="#747d8c", text_color="white")
 
-        if os.path.exists(paths["song"]):
+        if os.path.exists(paths["cut"]):      # the lyrics were cut with it
+            self.play_specific_media("song_video_cut")
+        elif os.path.exists(paths["song"]):
             self.play_specific_media("song_video.mp4")
         elif os.path.exists(paths["lyric"]):
             self.play_specific_media("lyric")
@@ -790,6 +794,12 @@ class EditorPanelLogic:
             return path
         name = os.path.basename(self.current_folder.rstrip(os.sep))
         return os.path.join(self.current_folder, f"{name}_karaoke.mp4")
+
+    def release_media(self):
+        """Closes the open file, so that it can be replaced"""
+        self.player.stop()
+        self.player.set_media(None)
+        self.btn_play.configure(text="▶ Play")
 
     def _create_player(self, padding=None):
         """(Re)creates the VLC player. padding = video_layout.preview_padding() or None.

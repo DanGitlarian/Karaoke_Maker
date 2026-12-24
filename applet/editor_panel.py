@@ -168,7 +168,7 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
             self.notepad_bar, text="💾 Apply Changes", width=120, height=26,
             fg_color="#2ed573", hover_color="#26af5f", text_color="black", command=self.save_notepad_lyrics
         )
-        self.btn_save_notepad.pack(side="right", padx=4)
+        self.btn_save_notepad.pack(side="right", padx=4, before=self.notepad_bar.pack_slaves()[0])
             
         # --- Textbox with wrapping and font size 17 ---
         self.txt_lyrics_editor = ctk.CTkTextbox(
@@ -222,215 +222,94 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
         self.slider_vol.set(50)
         self.player.audio_set_volume(50)
 
-        # --- Compact Edit Controls Grid ---
+        # --- Edit Controls: every group has the same three rows, so everything lines up ---
         self.edit_bar = ctk.CTkFrame(self)
         self.edit_bar.pack(fill="x", padx=6, pady=4)
-
         self.controls_grid = ctk.CTkFrame(self.edit_bar, fg_color="transparent")
-        self.controls_grid.pack(fill="x", padx=2, pady=4)
+        self.controls_grid.pack(fill="x", padx=4, pady=4)
 
-        # ------------------ Block 1: Line Controls ------------------
-        self.col_line = ctk.CTkFrame(self.controls_grid, fg_color="transparent", width=200)
-        self.col_line.pack(side="left", padx=3, fill="y")
+        line, word, playhead, start, end, options = (
+            self._control_group(i, weight) for i, weight in enumerate((20, 20, 12, 10, 10, 12)))
 
-        self.line_jump_frame = ctk.CTkFrame(self.col_line, fg_color="transparent")
-        self.line_jump_frame.pack(fill="x", pady=(0, 2))
+        def button(group, row, col, span, text, command, color=None, hover=None, tip=None, **more):
+            colors = {"fg_color": color, "hover_color": hover} if color else {}
+            btn = ctk.CTkButton(group, text=text, width=20, height=28, command=command, **colors, **more)
+            return self._place(btn, group, row, col, span, tip)
 
-        self.btn_start_line = ctk.CTkButton(
-            self.line_jump_frame, text="Start Line⏮", height=24, width=98,
-            fg_color="#3a7bd5", hover_color="#2d62ab", command=self.jump_to_start_of_line
-        )
-        self.btn_start_line.pack(side="left", padx=(0, 2))
+        # Line
+        self.btn_start_line = button(line, 0, 0, 3, "Start Line⏮", self.jump_to_start_of_line, "#3a7bd5", "#2d62ab")
+        self.btn_end_line = button(line, 0, 3, 3, "End Line⏭", self.jump_to_end_of_line, "#3a7bd5", "#2d62ab")
+        self.cbo_lines = self._place(ctk.CTkComboBox(line, values=["Select Line..."], width=60, height=28,
+                                                     command=self.on_line_selected), line, 1, 0, 6)
+        self.btn_prev_line = button(line, 2, 0, 2, "⏮ Prev", self.advance_prev_line)
+        self.btn_play_line = button(line, 2, 2, 2, "Play Line ▶", self.play_active_line, "#e1b12c", "#fbc531",
+                                    "Play active line from start to finish", text_color="black")
+        self.btn_next_line = button(line, 2, 4, 2, "Next ⏭", self.advance_next_line)
 
-        self.btn_end_line = ctk.CTkButton(
-            self.line_jump_frame, text="End Line⏭", height=24, width=98,
-            fg_color="#3a7bd5", hover_color="#2d62ab", command=self.jump_to_end_of_line
-        )
-        self.btn_end_line.pack(side="left", padx=(2, 0))
+        # Word
+        self.btn_start_word = button(word, 0, 0, 3, "Start Word⏮", self.jump_to_start_of_word, "#4b6584", "#384b61")
+        self.btn_end_word = button(word, 0, 3, 3, "End Word⏭", self.jump_to_end_of_word, "#4b6584", "#384b61")
+        self.cbo_words = self._place(ctk.CTkComboBox(word, values=["Select Word..."], width=60, height=28,
+                                                     command=self.on_word_selected), word, 1, 0, 6)
+        self.btn_play_word = button(word, 2, 0, 3, "Play Word ▶", self.play_active_word, "#e1b12c", "#fbc531",
+                                    "Play selected word from start to finish", text_color="black")
+        self.btn_next_word = button(word, 2, 3, 3, "Next Word ▶", self.advance_next_word)
 
-        self.cbo_lines = ctk.CTkComboBox(self.col_line, values=["Select Line..."], width=200, height=28, command=self.on_line_selected)
-        self.cbo_lines.pack(pady=2)
+        # Playhead and bookmark
+        self.btn_back_1s = button(playhead, 0, 0, 3, "-1s", lambda: self.seek_relative(-1.0), "#718093", "#535c68")
+        self.btn_fwd_1s = button(playhead, 0, 3, 3, "+1s", lambda: self.seek_relative(1.0), "#718093", "#535c68")
+        self.btn_ph_back = button(playhead, 1, 0, 2, "<<", lambda: self.seek_relative(-0.1), "#44bd32", "#2ed573")
+        self.btn_ph_goto = button(playhead, 1, 2, 2, "🔖", self.jump_to_bookmark, "#e1b12c", "#fbc531",
+                                  "Jump to the bookmark")
+        self.btn_ph_fwd = button(playhead, 1, 4, 2, ">>", lambda: self.seek_relative(0.1), "#44bd32", "#2ed573")
+        self.btn_ph_bookmark = button(playhead, 2, 0, 6, "Bookmark", self.set_bookmark_playhead, "#8c7ae6", "#9c88ff")
 
-        self.line_nav_frame = ctk.CTkFrame(self.col_line, fg_color="transparent")
-        self.line_nav_frame.pack(fill="x", pady=2)
+        # Start and end time
+        self.entry_start = self._place(ctk.CTkEntry(start, placeholder_text="Start (s)", width=60, height=28,
+                                                    justify="center"), start, 0, 0, 6, "Start time in seconds")
+        self.btn_curr_start = button(start, 1, 0, 6, "Start ⏱", self.set_start_current_time,
+                                     tip="Start = where the video is now")
+        self.btn_nudge_start_sub = button(start, 2, 0, 3, "<<", lambda: self.nudge_start_time(-0.02), "#57606f", "#747d8c")
+        self.btn_nudge_start_add = button(start, 2, 3, 3, ">>", lambda: self.nudge_start_time(0.02), "#57606f", "#747d8c")
 
-        self.btn_prev_line = ctk.CTkButton(self.line_nav_frame, text="⏮ Prev", command=self.advance_prev_line, height=24, width=58)
-        self.btn_prev_line.pack(side="left", padx=(0, 2))
+        self.entry_finish = self._place(ctk.CTkEntry(end, placeholder_text="End (s)", width=60, height=28,
+                                                     justify="center"), end, 0, 0, 6, "End time in seconds")
+        self.btn_curr_finish = button(end, 1, 0, 6, "End ⏱", self.set_finish_current_time,
+                                      tip="End = where the video is now")
+        self.btn_nudge_end_sub = button(end, 2, 0, 3, "<<", lambda: self.nudge_finish_time(-0.02), "#57606f", "#747d8c")
+        self.btn_nudge_end_add = button(end, 2, 3, 3, ">>", lambda: self.nudge_finish_time(0.02), "#57606f", "#747d8c")
 
-        self.btn_play_line = ctk.CTkButton(self.line_nav_frame, text="Play Line ▶", command=self.play_active_line, height=24, width=80, fg_color="#e1b12c", hover_color="#fbc531", text_color="black")
-        self.btn_play_line.pack(side="left", padx=2)
-        ToolTip(self.btn_play_line, "Play active line from start to finish")
+        # Save and options
+        def check(row, col, text, variable, command=None, tip=None):
+            box = ctk.CTkCheckBox(options, text=text, variable=variable, width=50, height=28,
+                                  checkbox_width=20, checkbox_height=20, command=command)
+            return self._place(box, options, row, col, 3, tip)
 
-        self.btn_next_line = ctk.CTkButton(self.line_nav_frame, text="Next ⏭", command=self.advance_next_line, height=24, width=58)
-        self.btn_next_line.pack(side="left", padx=(2, 0))
-
-        # ------------------ Block 2: Word Controls ------------------
-        self.col_word = ctk.CTkFrame(self.controls_grid, fg_color="transparent", width=200)
-        self.col_word.pack(side="left", padx=3, fill="y")
-
-        self.word_jump_frame = ctk.CTkFrame(self.col_word, fg_color="transparent")
-        self.word_jump_frame.pack(fill="x", pady=(0, 2))
-
-        self.btn_start_word = ctk.CTkButton(
-            self.word_jump_frame, text="Start Word⏮", height=24, width=98,
-            fg_color="#4b6584", hover_color="#384b61", command=self.jump_to_start_of_word
-        )
-        self.btn_start_word.pack(side="left", padx=(0, 2))
-
-        self.btn_end_word = ctk.CTkButton(
-            self.word_jump_frame, text="End Word⏭", height=24, width=98,
-            fg_color="#4b6584", hover_color="#384b61", command=self.jump_to_end_of_word
-        )
-        self.btn_end_word.pack(side="left", padx=(2, 0))
-
-        self.cbo_words = ctk.CTkComboBox(self.col_word, values=["Select Word..."], width=200, height=28, command=self.on_word_selected)
-        self.cbo_words.pack(pady=2)
-
-        self.word_play_nav_frame = ctk.CTkFrame(self.col_word, fg_color="transparent")
-        self.word_play_nav_frame.pack(fill="x", pady=2)
-
-        self.btn_play_word = ctk.CTkButton(
-            self.word_play_nav_frame, text="Play Word ▶", command=self.play_active_word, height=24, width=98,
-            fg_color="#e1b12c", hover_color="#fbc531", text_color="black"
-        )
-        self.btn_play_word.pack(side="left", padx=(0, 2))
-        ToolTip(self.btn_play_word, "Play selected word from start to finish")
-
-        self.btn_next_word = ctk.CTkButton(self.word_play_nav_frame, text="Next Word ▶", command=self.advance_next_word, height=24, width=98)
-        self.btn_next_word.pack(side="left", padx=(2, 0))
-
-        # ------------------ Block 3: Seek & Bookmark Controls ------------------
-        self.col_playhead = ctk.CTkFrame(self.controls_grid, fg_color="transparent")
-        self.col_playhead.pack(side="left", padx=3, fill="y")
-
-        self.sec_seek_frame = ctk.CTkFrame(self.col_playhead, fg_color="transparent")
-        self.sec_seek_frame.pack(fill="x", pady=(0, 2))
-
-        self.btn_back_1s = ctk.CTkButton(
-            self.sec_seek_frame, text="-1s", width=46, height=24,
-            fg_color="#718093", hover_color="#535c68", command=lambda: self.seek_relative(-1.0)
-        )
-        self.btn_back_1s.pack(side="left", padx=(0, 2))
-
-        self.btn_fwd_1s = ctk.CTkButton(
-            self.sec_seek_frame, text="+1s", width=46, height=24,
-            fg_color="#718093", hover_color="#535c68", command=lambda: self.seek_relative(1.0)
-        )
-        self.btn_fwd_1s.pack(side="left", padx=(2, 0))
-
-        self.playhead_fine_frame = ctk.CTkFrame(self.col_playhead, fg_color="transparent")
-        self.playhead_fine_frame.pack(pady=2)
-
-        self.btn_ph_back = ctk.CTkButton(
-            self.playhead_fine_frame, text="<<", width=28, height=28,
-            fg_color="#44bd32", hover_color="#2ed573", command=lambda: self.seek_relative(-0.1)
-        )
-        self.btn_ph_back.pack(side="left", padx=1)
-
-        self.btn_ph_goto = ctk.CTkButton(
-            self.playhead_fine_frame, text="🔖", width=34, height=28,
-            fg_color="#e1b12c", hover_color="#fbc531", command=self.jump_to_bookmark
-        )
-        self.btn_ph_goto.pack(side="left", padx=1)
-
-        self.btn_ph_fwd = ctk.CTkButton(
-            self.playhead_fine_frame, text=">>", width=28, height=28,
-            fg_color="#44bd32", hover_color="#2ed573", command=lambda: self.seek_relative(0.1)
-        )
-        self.btn_ph_fwd.pack(side="left", padx=1)
-
-        self.btn_ph_bookmark = ctk.CTkButton(
-            self.col_playhead, text="Bookmark", height=24, width=96,
-            fg_color="#8c7ae6", hover_color="#9c88ff", command=self.set_bookmark_playhead
-        )
-        self.btn_ph_bookmark.pack(pady=2)
-
-        # ------------------ Block 4: Start Time Field & Nudge ------------------
-        self.col_start = ctk.CTkFrame(self.controls_grid, fg_color="transparent")
-        self.col_start.pack(side="left", padx=3, fill="y")
-
-        self.entry_start = ctk.CTkEntry(self.col_start, placeholder_text="Start (s)", width=90, height=28)
-        self.entry_start.pack(pady=(0, 2))
-
-        self.btn_curr_start = ctk.CTkButton(self.col_start, text="Current ⏱", command=self.set_start_current_time, height=24, width=90)
-        self.btn_curr_start.pack(pady=(0, 2))
-
-        self.start_nudge_frame = ctk.CTkFrame(self.col_start, fg_color="transparent")
-        self.start_nudge_frame.pack(pady=0)
-
-        self.btn_nudge_start_sub = ctk.CTkButton(
-            self.start_nudge_frame, text="<<", width=43, height=22,
-            fg_color="#57606f", hover_color="#747d8c", command=lambda: self.nudge_start_time(-0.02)
-        )
-        self.btn_nudge_start_sub.pack(side="left", padx=(0, 2))
-
-        self.btn_nudge_start_add = ctk.CTkButton(
-            self.start_nudge_frame, text=">>", width=43, height=22,
-            fg_color="#57606f", hover_color="#747d8c", command=lambda: self.nudge_start_time(0.02)
-        )
-        self.btn_nudge_start_add.pack(side="left", padx=(2, 0))
-
-        # ------------------ Block 5: End Time Field & Nudge ------------------
-        self.col_end = ctk.CTkFrame(self.controls_grid, fg_color="transparent")
-        self.col_end.pack(side="left", padx=3, fill="y")
-
-        self.entry_finish = ctk.CTkEntry(self.col_end, placeholder_text="End (s)", width=90, height=28)
-        self.entry_finish.pack(pady=(0, 2))
-
-        self.btn_curr_finish = ctk.CTkButton(self.col_end, text="Curr ⏱", command=self.set_finish_current_time, height=24, width=90)
-        self.btn_curr_finish.pack(pady=(0, 2))
-
-        self.end_nudge_frame = ctk.CTkFrame(self.col_end, fg_color="transparent")
-        self.end_nudge_frame.pack(pady=0)
-
-        self.btn_nudge_end_sub = ctk.CTkButton(
-            self.end_nudge_frame, text="<<", width=43, height=22,
-            fg_color="#57606f", hover_color="#747d8c", command=lambda: self.nudge_finish_time(-0.02)
-        )
-        self.btn_nudge_end_sub.pack(side="left", padx=(0, 2))
-
-        self.btn_nudge_end_add = ctk.CTkButton(
-            self.end_nudge_frame, text=">>", width=43, height=22,
-            fg_color="#57606f", hover_color="#747d8c", command=lambda: self.nudge_finish_time(0.02)
-        )
-        self.btn_nudge_end_add.pack(side="left", padx=(2, 0))
-
-        # ------------------ Block 6: Save & Options (Line / Fill / STT / LET) ------------------
-        self.col_options = ctk.CTkFrame(self.controls_grid, fg_color="transparent")
-        self.col_options.pack(side="left", padx=(4, 0), fill="y")
-
-        self.line_fill_frame = ctk.CTkFrame(self.col_options, fg_color="transparent")
-        self.line_fill_frame.pack(fill="x", pady=(0, 2))
-
-        self.var_line_mode = tk.BooleanVar(value=False)
-        self.chk_line_mode = ctk.CTkCheckBox(
-            self.line_fill_frame, text="Line", variable=self.var_line_mode, width=54, height=18,
-            command=self.toggle_line_mode_ui
-        )
-        self.chk_line_mode.pack(side="left", padx=(0, 2))
-        ToolTip(self.chk_line_mode, "Line Mode: Focuses timing edits on whole lines and enables proportional filling")
-
-        self.var_fill_mode = tk.BooleanVar(value=False)
-        self.chk_fill_mode = ctk.CTkCheckBox(self.line_fill_frame, text="Fill", variable=self.var_fill_mode, width=54, height=18)
-        self.chk_fill_mode.pack(side="left", padx=(2, 0))
-        ToolTip(self.chk_fill_mode, "Fill Mode: Automatically calculates word timings across a line based on character length")
-
-        self.btn_save_word = ctk.CTkButton(
-            self.col_options, text="SaveW", width=115, height=32, fg_color="#2ed573", 
-            hover_color="#26af5f", text_color="black", font=("Arial", 12, "bold"), command=self.handle_save_action
-        )
-        self.btn_save_word.pack(fill="x", pady=(0, 2))
-        ToolTip(self.btn_save_word, "Saves active word or line timestamps directly to applet_lyrics.txt")
-
-        self.flags_under_save = ctk.CTkFrame(self.col_options, fg_color="transparent")
-        self.flags_under_save.pack(fill="x", pady=0)
-
-        self.var_stt = tk.BooleanVar(value=False)
-        self.chk_stt = ctk.CTkCheckBox(self.flags_under_save, text="STT", variable=self.var_stt, width=54, height=18)
-        self.chk_stt.pack(side="left", padx=(0, 2))
-
-        self.var_let = tk.BooleanVar(value=False)
-        self.chk_let = ctk.CTkCheckBox(self.flags_under_save, text="LET", variable=self.var_let, width=54, height=18)
-        self.chk_let.pack(side="left", padx=(2, 0))
+        self.var_line_mode, self.var_fill_mode, self.var_stt, self.var_let = (tk.BooleanVar(value=False) for _ in range(4))
+        self.chk_line_mode = check(0, 0, "Line", self.var_line_mode, self.toggle_line_mode_ui,
+                                   "Line Mode: Focuses timing edits on whole lines and enables proportional filling")
+        self.chk_fill_mode = check(0, 3, "Fill", self.var_fill_mode, tip="Fill Mode: Automatically calculates word "
+                                   "timings across a line based on character length")
+        self.btn_save_word = button(options, 1, 0, 6, "SaveW", self.handle_save_action, "#2ed573", "#26af5f",
+                                    "Saves active word or line timestamps directly to applet_lyrics.txt",
+                                    text_color="black", font=("Arial", 12, "bold"))
+        self.chk_stt = check(2, 0, "STT", self.var_stt)
+        self.chk_let = check(2, 3, "LET", self.var_let)
 
         self._poll_player_position()
+
+    def _control_group(self, index, weight):
+        """A group of edit controls: 3 rows of the same height, 6 equal columns"""
+        group = ctk.CTkFrame(self.controls_grid, fg_color="transparent")
+        group.grid(row=0, column=index, sticky="nsew", padx=5)
+        self.controls_grid.grid_columnconfigure(index, weight=weight, minsize=222 if weight == 20 else 0)
+        group.grid_columnconfigure(tuple(range(6)), weight=1, uniform="cells")
+        group.grid_rowconfigure((0, 1, 2), minsize=32)
+        return group
+
+    @staticmethod
+    def _place(widget, group, row, col, span, tip=None):
+        widget.grid(row=row, column=col, columnspan=span, sticky="ew", padx=1, pady=2)
+        if tip:
+            ToolTip(widget, tip)
+        return widget

@@ -102,7 +102,8 @@ Two singers may overlap: each line has its own row. **✂** splits a line where 
 | 3. Transcribe (WhisperX) | `transcribe_lyrics.py` | `vocals.wav` (+`lyrics.txt`) → `vocals.json` |
 | 4. Align lyrics.txt | `generate_timestamped_lyrics.py` | `vocals.json` + `lyrics.txt` → `timestamped_lyrics.txt` |
 | 5. Align Line Lyrics | `align_line_lyrics.py` | `line_lyrics.txt` + `vocals.wav` → `aligned_lyrics.txt` |
-| Clean file names / Organize | `preprocess_filenames.py` / `organize_songs.py` | loose files in `Songs\input` → song folders |
+| One-time fixes: Clean file names / Make folders | `preprocess_filenames.py` / `organize_songs.py` | loose files in `Songs\input` → song folders |
+| One-time fixes: ✂ Cut From Start | `cut_start.py` | trims video, music and lyrics → `song_video_cut.mp4`, `accompaniment_cut.wav`; can be repeated, originals are kept |
 | 🎞 Lyric Check Video | `make_karaoke_videos.py` | video + subtitles, original audio |
 | 🎬 Make Karaoke Video | `finalize_karaoke.py` | video + `accompaniment.wav` + lyrics → `karaoke_video.mp4` |
 
