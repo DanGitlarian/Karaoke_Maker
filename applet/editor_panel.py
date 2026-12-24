@@ -69,11 +69,20 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
         self.var_small_video = tk.BooleanVar(value=False)
         self.chk_small_video = ctk.CTkCheckBox(
             self.header_frame, text="Small video", variable=self.var_small_video,
-            width=90, checkbox_width=18, checkbox_height=18, command=self.toggle_small_video
+            width=90, checkbox_width=18, checkbox_height=18, command=self.change_video_layout
         )
         self.chk_small_video.pack(side="left", padx=(10, 2))
         ToolTip(self.chk_small_video, "Shrinks the video and moves it to the top, so lyrics don't cover text in the video.\n"
                                       "Saved per song. Also used when you render.")
+
+        self.var_cut_bars = tk.BooleanVar(value=True)
+        self.chk_cut_bars = ctk.CTkCheckBox(
+            self.header_frame, text="Cut bars", variable=self.var_cut_bars,
+            width=80, checkbox_width=18, checkbox_height=18, command=self.change_video_layout
+        )
+        self.chk_cut_bars.pack(side="left", padx=(6, 2))
+        ToolTip(self.chk_cut_bars, "Removes black bars that are part of the video file, so the picture is larger.\n"
+                                   "Saved per song. Also used when you render.")
 
         # PanedWindow layout container
         self.paned_window = tk.PanedWindow(self, orient=tk.VERTICAL, bg="#1e1e1e", sashwidth=4)
@@ -145,6 +154,10 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
             ToolTip(btn, tip + ".\nSelect several lines in the notepad to set them all at once,\n"
                                "otherwise it sets the current line (with LET it moves to the next).")
             self.singer_buttons[tag] = btn
+        self.btn_move_singer = ctk.CTkButton(self.notepad_bar, text="⇄ Move", width=58, height=26, fg_color="#57606f",
+                                             command=self.open_move_singer)
+        self.btn_move_singer.pack(side="left", padx=(4, 0))
+        ToolTip(self.btn_move_singer, "Gives all lines of one singer, or some of them, to another singer")
         self.btn_split_line = ctk.CTkButton(self.notepad_bar, text="✂", width=28, height=26, fg_color="#57606f",
                                             command=self.split_line)
         self.btn_split_line.pack(side="left", padx=(4, 1))

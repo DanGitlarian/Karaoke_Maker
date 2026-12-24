@@ -8,6 +8,7 @@ Song name or link -> song folder with timed lyrics, in one go.
 2. LRCLIB supplies time-synced lyrics
 3. applet_lyrics.txt is written straight away with interpolated words, ready to edit
 4. vocals are separated and the words are timed properly (see time_lyrics.py)
+5. duets: lines are tagged with who sings them, if a lyrics video names the singers (see find_singers.py)
 """
 import argparse
 import json
@@ -16,7 +17,9 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
+import find_singers
 import lyric_sources as ls
 import time_lyrics
 from km_config import FFMPEG, SCRIPTS_DIR, SONGS_INPUT
@@ -116,6 +119,16 @@ def save_sources(folder, sources):
                            [l["singer"] for l in timed])
 
 
+def tag_singers(search, path):
+    """search: the find_singers.search_youtube job that was started earlier"""
+    try:
+        best = find_singers.best_source(search.result(timeout=60), path)
+        if best:
+            find_singers.tag_file(path, best[1], f"a video description by {best[0]}", backup=False)
+    except Exception as e:
+        print(f"⚠ Could not look up the singers: {e}")
+
+
 def get_song(query, method="best", browser=None, download_only=False):
     import yt_dlp
     t0 = time.time()
@@ -177,12 +190,16 @@ def get_song(query, method="best", browser=None, download_only=False):
     if sources:
         save_sources(folder, sources)
         timed = next((s for s in sources if time_lyrics.has_times(s[1])), None)
+        if not existing:
+            search = ThreadPoolExecutor(1).submit(find_singers.search_youtube, artist, song)
         if existing:
             print("✋ This song already has an applet_lyrics.txt, keeping it. Use 'Auto-time lyrics' to redo it.")
         elif timed:
             time_lyrics.run(folder, "srt", [timed])
             with open(target, encoding="utf-8") as f:
                 draft = f.read()
+    if draft is not None and (download_only or method == "srt"):
+        tag_singers(search, target)     # otherwise at the end, after the real timing
     print(f"SONG_FOLDER={folder}")       # the applet opens the song when it sees this
     print(f"⚡ Ready to edit after {time.time() - t0:.0f} s")
     if download_only:
@@ -193,7 +210,9 @@ def get_song(query, method="best", browser=None, download_only=False):
         if subprocess.run([sys.executable, "-u", os.path.join(SCRIPTS_DIR, "separator.py"), folder]).returncode:
             raise RuntimeError("Vocal separation failed.")
     if method != "srt" and not existing:
-        time_lyrics.run(folder, method, sources, keep_edits=draft if draft is not None else "")
+        written = time_lyrics.run(folder, method, sources, keep_edits=draft if draft is not None else "")
+        if sources and written == target:
+            tag_singers(search, target)
     print(f"🎉 Finished in {time.time() - t0:.0f} s")
     return folder
 

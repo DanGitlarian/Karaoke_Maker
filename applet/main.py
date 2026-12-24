@@ -66,9 +66,15 @@ class KaraokeMakerApplet(ctk.CTk):
         self.lyrics_panel = LyricsSourcePanel(
             tab_lyrics,
             on_lyrics_updated_callback=self.right_panel.on_applet_lyrics_reloaded,
-            on_settings_callback=self.right_panel.open_lyrics_settings
+            on_settings_callback=self.right_panel.open_lyrics_settings,
+            on_singers_callback=self.find_singers
         )
         self.lyrics_panel.pack(fill="both", expand=True)
+
+    def find_singers(self, from_clipboard):
+        """Tags who sings which line; the log is in the Creator tab."""
+        self.left_tabs.set("Creator")
+        self.creator_panel.find_singers(from_clipboard)
 
     def browse_folder(self):
         """Global folder picker for both Creator and Lyrics Sources."""

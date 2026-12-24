@@ -22,7 +22,7 @@ TIMING_METHODS = {
 
 # Imported by other scripts, or need arguments the "Other scripts" list can't give
 HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "singers.py", "lyric_style.py", "lyric_sources.py", "lyric_aligner.py",
-                  "whisperx_timing.py", "time_lyrics.py", "get_song.py")
+                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py")
 
 
 class CreatorPanel(ctk.CTkFrame):
@@ -310,6 +310,21 @@ class CreatorPanel(ctk.CTkFrame):
         self.btn_yt_go.configure(state="disabled", text="⏳ Working...")
         self.btn_yt_dl.configure(state="disabled")
         self.runner.run_script_async("get_song.py", args=args, log_callback=on_line, completion_callback=on_done)
+
+    def find_singers(self, from_clipboard=False):
+        if not self._require_folder():
+            return
+        folder = self.current_folder
+        editor = self.winfo_toplevel().right_panel
+        if editor.has_unsaved_notepad():
+            editor.save_notepad_lyrics()
+
+        def on_done(ok):
+            if ok:
+                self._show_new_timing(folder)
+
+        self.run_pipeline_step("find_singers.py", args=[folder] + (["--clipboard"] if from_clipboard else []),
+                               completion_callback=on_done)
 
     def auto_time_lyrics(self):
         if not self._require_folder():

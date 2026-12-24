@@ -37,6 +37,9 @@ Section 4 : Timing
 Buttons "Singer: 1 2 Both Side 3 4 None" above the notepad. Select lines in the notepad (or just use the current line) and press one.
 1 = left, blue.  2 = right, green.  Both = harmony, middle, yellow.  Side = inserts like (Turn around), own row on the side.
 No tag = lead singer, middle, yellow. Lines in (brackets) from the internet become Side by themselves.
+Find singers (Lyrics Sources tab) - tags the lines by itself, from lyrics videos that name the singers. Check the lines it lists in the log.
+From Genius page - most exact: open the song on genius.com, Ctrl+A, Ctrl+C, then press the button.
+Move - gives all lines of one singer, or lines from - to, to another singer (for instance all of 1 become 4).
 Scissors - splits the line before the selected word, for when the other singer takes over halfway.
 
 **Lyrics settings** (Lyrics Sources tab)
@@ -50,6 +53,7 @@ Play/Pause
 !Repeat checkmark - does repetition on song/ line / word 
 Volume
 Small video (top) - shrinks the video to the top so lyrics are separate from text in the video. Saved per song, also used when rendering.
+Cut bars (top) - removes black bars that are part of the video itself. On by default, saved per song.
 
 **Section 1 - Line Editing**
 Start line, end line - set Playhead at the start / end of line respectively. (Doesn't play well with STT)

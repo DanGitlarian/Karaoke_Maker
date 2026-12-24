@@ -4,6 +4,7 @@ import generate_ass
 import lyric_style
 import singers
 import video_layout
+from move_singer_dialog import MoveSingerDialog
 import vlc
 from tkinter import messagebox
 
@@ -371,6 +372,57 @@ class EditorPanelLogic:
         if not selected and self.var_let.get():
             self.advance_next_line()
 
+    def _singer_counts(self):
+        rows, lyric_rows = self._notepad_rows()
+        tags = [singers.split_tag(rows[i])[0] for i in lyric_rows]
+        return {t: tags.count(t) for t in (*singers.TAGS, None)}
+
+    def open_move_singer(self):
+        rows, lyric_rows = self._notepad_rows()
+        if not self.current_folder or not lyric_rows:
+            return
+        first = last = None
+        selected = self.txt_lyrics_editor._textbox.tag_ranges("sel")
+        if selected:
+            a, b = (tuple(map(int, str(i).split("."))) for i in selected[:2])
+            chosen = [n for n, i in enumerate(lyric_rows, 1) if a[0] <= i + 1 <= b[0] - (b[1] == 0)]
+            if chosen:
+                first, last = chosen[0], chosen[-1]
+        old = getattr(self, "move_dialog", None)
+        if old and old.winfo_exists():
+            old.destroy()
+        folder = self.current_folder
+
+        def move(*choice):
+            if self.current_folder != folder:
+                return "Another song was opened. Close this window and open it again.", {}
+            return self.move_singer(*choice)
+        self.move_dialog = MoveSingerDialog(self, self._singer_counts(), first, last, move)
+
+    def move_singer(self, source, target, first=1, last=10 ** 6, keep_side=False):
+        """Lines first..last of one singer go to another. -> (message, lines per singer)"""
+        rows, lyric_rows = self._notepad_rows()
+        before = self._singer_counts()
+        chosen = [i for n, i in enumerate(lyric_rows, 1)
+                  if first <= n <= last and singers.split_tag(rows[i])[0] == source]
+        if source == target or not chosen:
+            return "Nothing to move: choose another singer or other lines.", before
+        for i in chosen:
+            rows[i] = singers.prefix(target) + singers.split_tag(rows[i])[1]
+        note = ""
+        if keep_side and target:
+            style = lyric_style.load(self.current_folder)
+            side = style["singers"][source or "both"]["align"]
+            if style["singers"][target]["align"] != side:
+                if before[target]:
+                    note = " They are on the side of the lines that singer already had."
+                else:
+                    style["singers"][target]["align"] = side
+                    lyric_style.save_song(self.current_folder, style)
+                    self.lyrics_settings.set_folder(self.current_folder)
+        self._save_rows(rows, min(self.current_line_idx, len(lyric_rows) - 1))
+        return f"{len(chosen)} lines moved and saved.{note}", self._singer_counts()
+
     def split_line(self):
         """Splits the current line before the selected word."""
         rows, lyric_rows = self._notepad_rows()
@@ -652,6 +704,7 @@ class EditorPanelLogic:
             self._populate_lines_combo()
 
         self.var_small_video.set(video_layout.is_small(folder_path))
+        self.var_cut_bars.set(video_layout.cuts_bars(folder_path))
         self.lyrics_settings.set_folder(folder_path)
         self.color_singer_buttons()
         self.load_notepad_lyrics()
@@ -715,7 +768,7 @@ class EditorPanelLogic:
             return
 
         ass_path = os.path.join(self.current_folder, "preview_lyrics.ass")
-        generate_ass.build_ass_from_editor(self.parsed_lines, ass_path)
+        generate_ass.build_ass_from_editor(self.parsed_lines, ass_path, for_vlc=True)
 
         # Rendered videos already have the lyrics burned in
         if not os.path.exists(ass_path) or self.active_media_type in ("lyric", "karaoke"):
@@ -739,12 +792,14 @@ class EditorPanelLogic:
         return os.path.join(self.current_folder, f"{name}_karaoke.mp4")
 
     def _create_player(self, padding=None):
-        """(Re)creates the VLC player. padding = (side, bottom) black pixels, or None.
+        """(Re)creates the VLC player. padding = video_layout.preview_padding() or None.
         VLC only honours the padding filter when the whole instance is created with it."""
         args = ["--quiet", "--no-video-title-show", "--vout=direct2d"]
         if padding:
-            side, bottom = padding
+            left, top, right, low, side, bottom = padding
             args += ["--avcodec-hw=none", "--video-filter=croppadd",
+                     f"--croppadd-cropleft={left}", f"--croppadd-croptop={top}",
+                     f"--croppadd-cropright={right}", f"--croppadd-cropbottom={low}",
                      f"--croppadd-paddleft={side}", f"--croppadd-paddright={side}",
                      f"--croppadd-paddbottom={bottom}"]
 
@@ -761,11 +816,12 @@ class EditorPanelLogic:
             self.player.audio_set_volume(int(self.slider_vol.get()))
             self.player.set_rate(float(self.cbo_speed.get().replace("x", "")))
 
-    def toggle_small_video(self):
+    def change_video_layout(self):
         """Saves the layout for this song and reloads the preview at the same position."""
         if not self.current_folder:
             return
         video_layout.set_small(self.current_folder, self.var_small_video.get())
+        video_layout.set_cut_bars(self.current_folder, self.var_cut_bars.get())
         if not self.active_media_type.startswith("song_video"):
             return  # rendered videos and audio look the same either way
 
@@ -791,7 +847,7 @@ class EditorPanelLogic:
         self.player.stop()
 
         padding = None
-        if self.active_media_type.startswith("song_video") and self.var_small_video.get():
+        if self.active_media_type.startswith("song_video"):
             padding = video_layout.preview_padding(file_path)
         if padding != self.player_padding:
             self._create_player(padding)

@@ -25,7 +25,7 @@ class LyricsSourcePanel(ctk.CTkFrame):
         {"file": "timestamped_lyrics.txt", "label": "timestamped_lyrics.txt", "desc": "combined/complex timestamper"}
     ]
 
-    def __init__(self, parent, on_lyrics_updated_callback=None, on_settings_callback=None):
+    def __init__(self, parent, on_lyrics_updated_callback=None, on_settings_callback=None, on_singers_callback=None):
         super().__init__(parent)
         self.on_lyrics_updated = on_lyrics_updated_callback
         self.current_folder = ""
@@ -76,6 +76,25 @@ class LyricsSourcePanel(ctk.CTkFrame):
             command=self.handle_create_or_overwrite
         )
         self.btn_action.pack(padx=10, pady=(5, 10), fill="x")
+
+        # --- Who sings what ---
+        self.singer_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.singer_frame.pack(padx=10, pady=(0, 5), fill="x")
+        self.singer_frame.grid_columnconfigure((0, 1), weight=1, uniform="singers")
+        self.btn_find_singers = ctk.CTkButton(
+            self.singer_frame, text="👥 Find singers", width=10, font=("Arial", 12, "bold"),
+            command=lambda: on_singers_callback(False)
+        )
+        self.btn_find_singers.grid(row=0, column=0, sticky="ew", padx=(0, 3))
+        ToolTip(self.btn_find_singers, "Searches YouTube for lyrics that name the singers and tags the lines.\n"
+                                       "Often only names them per verse; lines to check are listed in the log.")
+        self.btn_paste_singers = ctk.CTkButton(
+            self.singer_frame, text="📋 From Genius page", width=10, font=("Arial", 12, "bold"),
+            command=lambda: on_singers_callback(True)
+        )
+        self.btn_paste_singers.grid(row=0, column=1, sticky="ew", padx=(3, 0))
+        ToolTip(self.btn_paste_singers, "Most exact. Open the song on genius.com, press Ctrl+A and Ctrl+C,\n"
+                                        "then click here. Genius shows who sings each line.")
 
         # --- How the lyrics look ---
         self.btn_settings = ctk.CTkButton(

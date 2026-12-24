@@ -82,7 +82,14 @@ Best also works from plain `lyrics.txt` without line times (89%). It is English 
 | `[3]` / `[4]` | more singers | left, orange / right, pink |
 | none | lead singer | middle, yellow |
 
+**Who sings what** is filled in automatically where possible (`find_singers.py`, *Lyrics Sources* tab):
+
+- **Find singers** looks for a lyrics video whose description names the singers. *Download & Auto-Build* does this by itself. It often only says who is in a verse, not in which line; the log lists the lines to check.
+- **From Genius page** is the most exact. Open the song on genius.com, press Ctrl+A and Ctrl+C, then click the button. Genius marks each singer's lines, and the word times stay as they are. (Genius blocks automatic downloads, so the copying is up to you.)
+
 Two singers may overlap: each line has its own row. **✂** splits a line where the other singer takes over.
+
+**⇄ Move** gives all lines of one singer, or a range of lines, to another singer. To recolour a singer instead, change the colour next to *Singer 1*, *Singer 2*... in Lyrics settings.
 
 **Lyrics settings** (Lyrics Sources tab) opens in place of the notepad: font, size, outline, height, colours, each singer's colour and side, and a **shift** that shows the lyrics earlier or later without touching the saved word times. Settings are per song; **Use for all songs** makes them your default.
 
@@ -100,6 +107,8 @@ Two singers may overlap: each line has its own row. **✂** splits a line where 
 | 🎬 Make Karaoke Video | `finalize_karaoke.py` | video + `accompaniment.wav` + lyrics → `karaoke_video.mp4` |
 
 **Small video** (checkbox above the preview) shrinks the video and moves it to the top, so the lyrics sit in a black band instead of on top of text that is already in the video. It is saved per song and used by both video buttons. Change the size with `SmallVideoScale` in `scripts\ass_settings.json`.
+
+**Cut bars** (next to it, on by default) removes black bars that are part of the video file, as in many wide-screen music videos. A wide picture with *Small video* on keeps its full width, with the lyrics underneath.
 
 Then in **Lyrics Sources** pick the best source → *Create main lyrics file* (`applet_lyrics.txt`), and fine-tune in the editor on the right. See `readme.txt` for the editor controls and `applet\readme.txt` for the architecture. Every other script in `scripts\` can be run from the *Other scripts* dropdown.
 

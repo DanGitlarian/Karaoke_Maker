@@ -11,7 +11,7 @@ FFMPEG_PATH = FFMPEG
 OUTPUT_NAME = "karaoke_video.mp4"
 
 def burn_karaoke_video(video_path, audio_path, ass_path, out_path):
-    layout = video_layout.ffmpeg_filter(os.path.dirname(video_path))
+    layout = video_layout.ffmpeg_filter(video_path)
     video_path = video_path.replace("\\", "/")
     audio_path = audio_path.replace("\\", "/")
     ass_path = ass_path.replace("\\", "/")

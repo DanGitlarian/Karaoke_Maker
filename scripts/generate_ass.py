@@ -208,14 +208,26 @@ def write_ass_file(lines, output_path, config):
     print(f"Generated ASS -> {output_path}")
 
 # --- API FOR EDITOR PANEL ---
-def build_ass_from_editor(parsed_lines, output_path):
+def build_ass_from_editor(parsed_lines, output_path, for_vlc=False):
     """Adapts raw editor panel line dictionaries into ASS events."""
     folder = os.path.dirname(output_path)
     config = load_config(folder)
     video = lyric_style.song_video(folder)
-    frame = video_layout.frame_size(video) if video else None
+    frame = video_layout.shown_size(video) if video else None
     if frame:       # letters take more of the width in a 4:3 video
         config["Stretch"] = 16 / 9 * frame[1] / frame[0]
+        if frame != video_layout.frame_size(video):
+            # Bars were cut off: same proportions as the picture
+            info = config["ScriptInfo"] = dict(config.get("ScriptInfo", {}))
+            info["PlayResX"] = round(int(info.get("PlayResY", 1080)) * frame[0] / frame[1])
+            config["Stretch"] = 1
+            if for_vlc and not video_layout.is_small(folder):
+                # VLC draws the letters for the uncut frame and then stretches them to the picture
+                full = video_layout.frame_size(video)
+                names = [n.strip() for n in config["StylesFormat"].split(",")]
+                row = config["Styles"][0].split(",")
+                row[names.index("ScaleX")] = f"{100 * full[0] * frame[1] / full[1] / frame[0]:.1f}"
+                config["Styles"] = [",".join(row)] + config["Styles"][1:]
     formatted_lines = []
     
     for line in parsed_lines:
