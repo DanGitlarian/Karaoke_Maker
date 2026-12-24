@@ -12,6 +12,8 @@ SCRIPTS_DIR = os.path.abspath(os.path.join(CURRENT_DIR, "..", "scripts"))
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
+import run_pipeline  # noqa: E402
+
 
 class LyricsSourcePanel(ctk.CTkFrame):
     BASE_SOURCES = [
@@ -288,6 +290,8 @@ class LyricsSourcePanel(ctk.CTkFrame):
 
         success = FilledLyricsHandler.convert_to_applet_lyrics(source_path, target_path)
         if success:
+            if target_path.endswith("applet_lyrics.txt"):
+                run_pipeline.mark_timed(self.current_folder, None)
             messagebox.showinfo("Success", f"{os.path.basename(target_path)} built successfully from {self.selected_source_file}!")
             self.refresh_sources()
             

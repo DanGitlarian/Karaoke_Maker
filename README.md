@@ -61,7 +61,20 @@ start.bat
 
 Same thing from a terminal: `venv_whisperx\Scripts\python scripts\get_song.py "Artist - Song"`.
 
-For a song you already have, **⏱ Auto-time lyrics** re-times it with the chosen method and keeps a backup. Words within 0.3 s of a human, measured on 2,805 words in 10 songs from [JamendoLyrics](https://github.com/f90/jamendolyrics), with line times that are about 0.25 s off:
+**A song you already have:** open it, tick what you want under **Pipeline** and press **▶ Run ticked steps**:
+
+| Step | What it does | Ticked at first |
+|---|---|---|
+| 1. Separate vocals | `song_video.mp4` → `vocals.wav`, `accompaniment.wav` | yes |
+| 2. Find lyrics online | only if the folder has no lyrics | yes |
+| 3. Time every word | keeps your words and singers, saves the old version as `applet_lyrics_backup_<date>.txt` | yes |
+| 4. Find singers | tags who sings what, if a lyrics video names them | yes |
+| 5. Lyric check video | video + lyrics, original sound | no |
+| 6. Karaoke video | video + lyrics, music only → `karaoke_video.mp4` | no |
+
+A ✔ marks what the song already has. **Skip finished steps** leaves those alone; untick it to do them again. Correcting a word makes step 3 unfinished again. Click a step's name to run just that one. **All songs** does the same for every song in `Songs\input`, and **Stop** ends after the current step. Your ticks are remembered. From a terminal: `venv_whisperx\Scripts\python scripts\run_pipeline.py "<song folder>" --steps time,karaoke`.
+
+Step 3 uses the timing method chosen in the Quick Karaoke box. Words within 0.3 s of a human, measured on 2,805 words in 10 songs from [JamendoLyrics](https://github.com/f90/jamendolyrics), with line times that are about 0.25 s off:
 
 | Method | Within 0.3 s | More than 1 s off |
 | --- | --- | --- |
@@ -93,19 +106,16 @@ Two singers may overlap: each line has its own row. **✂** splits a line where 
 
 **Lyrics settings** (Lyrics Sources tab) opens in place of the notepad: font, size, outline, height, colours, each singer's colour and side, and a **shift** that shows the lyrics earlier or later without touching the saved word times. Settings are per song; **Use for all songs** makes them your default.
 
-**Step by step** (buttons in the *Creator* tab, on the selected song or on all songs):
+**Other buttons** in the *Creator* tab. The first four are the old way of timing, under **Older steps, by hand**:
 
 | Button | Script | In → Out |
 |---|---|---|
-| 1. Separate Vocals | `separator.py` | `song_video.mp4` → `vocals.wav`, `accompaniment.wav` |
-| 2. Fetch Lyrics (Genius) | `lyric_fetcher.py` | folder `Artist - Title` → `lyrics.txt` |
-| 3. Transcribe (WhisperX) | `transcribe_lyrics.py` | `vocals.wav` (+`lyrics.txt`) → `vocals.json` |
-| 4. Align lyrics.txt | `generate_timestamped_lyrics.py` | `vocals.json` + `lyrics.txt` → `timestamped_lyrics.txt` |
-| 5. Align Line Lyrics | `align_line_lyrics.py` | `line_lyrics.txt` + `vocals.wav` → `aligned_lyrics.txt` |
+| Fetch Lyrics (Genius) | `lyric_fetcher.py` | folder `Artist - Title` → `lyrics.txt` |
+| Transcribe (WhisperX) | `transcribe_lyrics.py` | `vocals.wav` (+`lyrics.txt`) → `vocals.json` |
+| Align lyrics.txt to WhisperX | `generate_timestamped_lyrics.py` | `vocals.json` + `lyrics.txt` → `timestamped_lyrics.txt` |
+| Align Line Lyrics | `align_line_lyrics.py` | `line_lyrics.txt` + `vocals.wav` → `aligned_lyrics.txt` |
 | One-time fixes: Clean file names / Make folders | `preprocess_filenames.py` / `organize_songs.py` | loose files in `Songs\input` → song folders |
 | One-time fixes: ✂ Cut From Start | `cut_start.py` | trims video, music and lyrics → `song_video_cut.mp4`, `accompaniment_cut.wav`; can be repeated, originals are kept |
-| 🎞 Lyric Check Video | `make_karaoke_videos.py` | video + subtitles, original audio |
-| 🎬 Make Karaoke Video | `finalize_karaoke.py` | video + `accompaniment.wav` + lyrics → `karaoke_video.mp4` |
 
 **Small video** (checkbox above the preview) shrinks the video and moves it to the top, so the lyrics sit in a black band instead of on top of text that is already in the video. It is saved per song and used by both video buttons. Change the size with `SmallVideoScale` in `scripts\ass_settings.json`.
 

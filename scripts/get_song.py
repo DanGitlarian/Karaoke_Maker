@@ -193,7 +193,7 @@ def get_song(query, method="best", browser=None, download_only=False):
         if not existing:
             search = ThreadPoolExecutor(1).submit(find_singers.search_youtube, artist, song)
         if existing:
-            print("✋ This song already has an applet_lyrics.txt, keeping it. Use 'Auto-time lyrics' to redo it.")
+            print("✋ This song already has an applet_lyrics.txt, keeping it. Use 'Time every word' in the Pipeline to redo it.")
         elif timed:
             time_lyrics.run(folder, "srt", [timed])
             with open(target, encoding="utf-8") as f:

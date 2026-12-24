@@ -24,6 +24,7 @@ removable/
 
 # --- your lyrics look ---
 scripts/lyrics_defaults.json
+applet/pipeline_settings.json
 
 # --- secrets ---
 secrets.env

@@ -1,6 +1,8 @@
 import os
 import shutil
 import subprocess
+import tempfile
+import time
 from tkinter import messagebox
 import customtkinter as ctk
 from script_runner import ScriptRunner, SCRIPTS_DIR
@@ -8,6 +10,8 @@ from filled_lyrics_handler import FilledLyricsHandler
 from ui_components import ToolTip
 
 import km_config
+import lyric_style
+import run_pipeline
 
 INPUT_ROOT = km_config.SONGS_INPUT
 
@@ -22,7 +26,23 @@ TIMING_METHODS = {
 
 # Imported by other scripts, or need arguments the "Other scripts" list can't give
 HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "singers.py", "lyric_style.py", "lyric_sources.py", "lyric_aligner.py",
-                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py", "cut_start.py")
+                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py", "cut_start.py", "run_pipeline.py")
+
+# Which pipeline steps are ticked. Only on this computer (git-ignored).
+SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pipeline_settings.json")
+STEP_TIPS = {
+    "separate": "song_video.mp4 -> vocals.wav + accompaniment.wav",
+    "lyrics": "Looks online for lyrics, only if this folder has none.",
+    "time": "Gives every word a start and end, with the timing method chosen above.\n"
+            "Keeps your words and singers. The old version is kept as a backup.",
+    "singers": "Looks for a lyrics video that names the singers, and tags the lines.\n"
+               "Skipped if you already tagged singers.",
+    "check": "Video with lyrics and the original sound, for checking the timing.",
+    "karaoke": "karaoke_video.mp4: video with lyrics and only the music.",
+}
+STEP_MARKS = {"done": ("✔", "#2ecc71"), "running": ("⏳", "#f1c40f"), "nothing": ("–", "#aaaaaa"),
+              "failed": ("✖", "#e74c3c"), "": ("", "#aaaaaa")}
+CONSOLE_SMALL, CONSOLE_BIG = 26, 170
 
 
 class CreatorPanel(ctk.CTkFrame):
@@ -92,41 +112,56 @@ class CreatorPanel(ctk.CTkFrame):
         self.seg_target.set("This song")
         self.seg_target.pack(side="right")
 
-        self.btn_auto_time = ctk.CTkButton(body, text="⏱ Auto-time lyrics (this song)", fg_color="#27ae60",
-                                           hover_color="#2ecc71", font=("Arial", 12, "bold"),
-                                           command=self.auto_time_lyrics)
-        self.btn_auto_time.pack(padx=6, pady=3, fill="x")
-        ToolTip(self.btn_auto_time, "Re-times every word with the method chosen above.\n"
-                                    "Uses the words now in the notepad file. The old version is kept as a backup.")
+        saved = lyric_style.read_json(SETTINGS_PATH)
+        ticked = saved.get("steps", run_pipeline.DEFAULT_STEPS)
+        self.step_vars, self.step_btns, self.step_marks = {}, {}, {}
+        self.last_state = {}    # (folder, step) -> how it went
+        for n, (step, name) in enumerate(run_pipeline.STEPS.items(), 1):
+            row = ctk.CTkFrame(body, fg_color="transparent")
+            row.pack(fill="x", padx=6, pady=2)
+            var = ctk.BooleanVar(value=step in ticked)
+            box = ctk.CTkCheckBox(row, text="", variable=var, width=26, command=self._save_steps)
+            box.pack(side="left")
+            ToolTip(box, "Ticked steps are run by the button below")
+            mark = ctk.CTkLabel(row, text="", width=20, font=("Arial", 13, "bold"))
+            mark.pack(side="right", padx=(4, 0))
+            btn = ctk.CTkButton(row, text=f"{n}. {name}", anchor="w", height=26,
+                                command=lambda s=step: self.run_steps([s], redo=True))
+            btn.pack(side="left", fill="x", expand=True)
+            ToolTip(btn, STEP_TIPS[step] + "\nClick to run only this step now, even if it is done.")
+            self.step_vars[step], self.step_btns[step], self.step_marks[step] = var, btn, mark
 
-        self._step_btn(body, "1. Separate Vocals", "separator.py",
-                       "song_video.mp4 -> vocals.wav + accompaniment.wav (vocal-separate starts automatically)")
-        self._step_btn(body, "2. Fetch Lyrics (Genius)", "lyric_fetcher.py",
+        self.var_skip_done = ctk.BooleanVar(value=saved.get("skip_done", True))
+        self.chk_skip_done = ctk.CTkCheckBox(body, text="Skip finished steps (✔)", variable=self.var_skip_done,
+                                             font=("Arial", 11), command=self._save_steps)
+        self.chk_skip_done.pack(padx=6, pady=(4, 3), anchor="w")
+        ToolTip(self.chk_skip_done, "Untick to do every ticked step again")
+
+        run_row = ctk.CTkFrame(body, fg_color="transparent")
+        run_row.pack(fill="x", padx=6, pady=3)
+        self.btn_run_steps = ctk.CTkButton(run_row, text="▶ Run ticked steps", fg_color="#27ae60",
+                                           hover_color="#2ecc71", font=("Arial", 12, "bold"), command=self.run_ticked)
+        self.btn_run_steps.pack(side="left", fill="x", expand=True, padx=(0, 3))
+        self.btn_stop_steps = ctk.CTkButton(run_row, text="⏹ Stop", width=60, fg_color="#555", state="disabled",
+                                            command=self.stop_steps)
+        self.btn_stop_steps.pack(side="left")
+        ToolTip(self.btn_stop_steps, "Stops after the step that is running now")
+        self.cbo_method.configure(command=lambda _: self.refresh_marks())
+
+        # The separate WhisperX steps from before "Time every word" did it all
+        self.btn_manual = ctk.CTkButton(body, text="▸ Older steps, by hand", anchor="w", height=22, fg_color="transparent",
+                                        hover_color="#444", font=("Arial", 11), command=self._toggle_manual)
+        self.btn_manual.pack(padx=6, pady=(4, 0), fill="x")
+        self.manual_frame = ctk.CTkFrame(body, fg_color="transparent")
+        self._step_btn(self.manual_frame, "Fetch Lyrics (Genius)", "lyric_fetcher.py",
                        "Folder must be named 'Artist - Title'. Writes lyrics.txt. Needs GENIUS_API_TOKEN in secrets.env")
-        self._step_btn(body, "3. Transcribe (WhisperX)", "transcribe_lyrics.py",
+        self._step_btn(self.manual_frame, "Transcribe (WhisperX)", "transcribe_lyrics.py",
                        "vocals.wav (+ lyrics.txt if present) -> vocals.json with word timings")
-        self._step_btn(body, "4. Align lyrics.txt to WhisperX", "generate_timestamped_lyrics.py",
+        self._step_btn(self.manual_frame, "Align lyrics.txt to WhisperX", "generate_timestamped_lyrics.py",
                        "vocals.json + lyrics.txt -> timestamped_lyrics.txt", folder_flag="--folder",
                        extra_args=["--mode", "align_json"])
-        self._step_btn(body, "5. Align Line Lyrics (SRT lines)", "align_line_lyrics.py",
+        self._step_btn(self.manual_frame, "Align Line Lyrics (SRT lines)", "align_line_lyrics.py",
                        "line_lyrics.txt + vocals.wav -> aligned_lyrics.txt (word timing inside each SRT line)")
-
-        # ==========================================
-        # --- Single Song Actions ---
-        # ==========================================
-        ctk.CTkLabel(body, text="Make video (this song):", font=("Arial", 12, "bold")).pack(
-            padx=6, pady=(12, 5), anchor="w")
-
-        self.btn_preview_vid = ctk.CTkButton(body, text="🎞 Lyric Check Video (with vocals)", fg_color="#16a085",
-                                             command=self.make_lyric_check_video)
-        self.btn_preview_vid.pack(padx=6, pady=3, fill="x")
-        ToolTip(self.btn_preview_vid, "song_video.mp4 + subtitles, original audio. For checking timing.")
-
-        self.btn_karaoke = ctk.CTkButton(body, text="🎬 Make Karaoke Video", fg_color="#e67e22",
-                                         hover_color="#d35400", text_color="white", font=("Arial", 12, "bold"),
-                                         command=self.make_karaoke_video)
-        self.btn_karaoke.pack(padx=6, pady=3, fill="x")
-        ToolTip(self.btn_karaoke, "song_video.mp4 + accompaniment.wav + applet lyrics -> karaoke_video.mp4")
 
         # ==========================================
         # --- One-time fixes ---
@@ -188,9 +223,21 @@ class CreatorPanel(ctk.CTkFrame):
         # ==========================================
         # --- Live Log Window ---
         # ==========================================
-        ctk.CTkLabel(self, text="Console Output:", font=("Arial", 11)).pack(padx=10, pady=(6, 2), anchor="w")
-        self.txt_log = ctk.CTkTextbox(self, height=170, font=("Consolas", 10))
+        self.console_grip = ctk.CTkFrame(self, height=7, fg_color="#555", corner_radius=3, cursor="sb_v_double_arrow")
+        self.console_grip.pack(padx=6, pady=(4, 0), fill="x")
+        ToolTip(self.console_grip, "Drag up or down to resize the console")
+        self.btn_console = ctk.CTkButton(self, text="▸ Console Output", anchor="w", height=20, fg_color="transparent",
+                                         hover_color="#444", font=("Arial", 11), command=self._toggle_console)
+        self.btn_console.pack(padx=6, pady=(1, 0), fill="x")
+        ToolTip(self.btn_console, "Click to make it small or big. Drag the bar above for any other size.")
+        self.txt_log = ctk.CTkTextbox(self, height=CONSOLE_SMALL, font=("Consolas", 10))
         self.txt_log.pack(padx=6, pady=(0, 6), fill="x")
+        self.console_height = CONSOLE_SMALL
+        self.console_big = saved.get("console_height", CONSOLE_BIG)     # the size it opens to
+        self.console_touched = False    # once you choose a size, it stays that way
+        self.console_grip.bind("<Button-1>", self._grip_start)
+        self.console_grip.bind("<B1-Motion>", self._grip_move)
+        self.console_grip.bind("<ButtonRelease-1>", lambda e: self._save_steps())
 
     # ------------------------------------------------------------------ helpers
     def _step_btn(self, parent, text, script, tip, folder_flag=None, extra_args=None):
@@ -202,13 +249,38 @@ class CreatorPanel(ctk.CTkFrame):
 
     def set_folder(self, folder_path):
         self.current_folder = folder_path
+        self.refresh_marks()
 
     def log_message(self, text):
         self.after(0, lambda: self._append_log(text))
 
     def _append_log(self, text):
         self.txt_log.insert("end", text)
+        if not self.console_touched and self.console_height < self.console_big:
+            self._set_console(self.console_big)
         self.txt_log.see("end")
+
+    def _set_console(self, height):
+        # leaves room for the buttons above it
+        room = self.winfo_height() / self.txt_log._get_widget_scaling() - 260
+        self.console_height = int(max(CONSOLE_SMALL, min(height, max(room, CONSOLE_BIG))))
+        self.txt_log.configure(height=self.console_height)
+        self.btn_console.configure(text=("▾" if self.console_height > CONSOLE_SMALL else "▸") + " Console Output")
+        self.after(50, lambda: self.txt_log.see("end-1l linestart"))
+
+    def _toggle_console(self):
+        self.console_touched = True
+        self._set_console(CONSOLE_SMALL if self.console_height > CONSOLE_SMALL else self.console_big)
+
+    def _grip_start(self, event):
+        self._grip = event.y_root, self.console_height
+
+    def _grip_move(self, event):
+        self.console_touched = True
+        y, height = self._grip
+        self._set_console(height + (y - event.y_root) / self.txt_log._get_widget_scaling())
+        if self.console_height > CONSOLE_SMALL:
+            self.console_big = self.console_height
 
     def _refresh_ui(self, folder=None):
         """Reload the song folder in every panel (thread-safe)."""
@@ -261,6 +333,112 @@ class CreatorPanel(ctk.CTkFrame):
         else:
             done = None
         self.run_pipeline_step(script_name, args=args, completion_callback=done)
+
+    # ==========================================================
+    # --- PIPELINE (run_pipeline.py) ---
+    # ==========================================================
+    def _toggle_manual(self):
+        if self.manual_frame.winfo_manager():
+            self.manual_frame.pack_forget()
+            self.btn_manual.configure(text="▸ Older steps, by hand")
+        else:
+            self.manual_frame.pack(fill="x", after=self.btn_manual)
+            self.btn_manual.configure(text="▾ Older steps, by hand")
+
+    def _save_steps(self):
+        lyric_style.write_json(SETTINGS_PATH, {"steps": [s for s, v in self.step_vars.items() if v.get()],
+                                               "skip_done": self.var_skip_done.get(),
+                                               "console_height": self.console_big})
+
+    def _mark(self, step, state):
+        self.last_state[self.current_folder, step] = state
+        text, color = STEP_MARKS[state]
+        self.step_marks[step].configure(text=text, text_color=color)
+
+    def refresh_marks(self):
+        """Shows which steps the open song already has"""
+        method = TIMING_METHODS[self.cbo_method.get()]
+        for step in self.step_vars:
+            done = bool(self.current_folder) and run_pipeline.is_done(self.current_folder, step, method)
+            last = self.last_state.get((self.current_folder, step))
+            self._mark(step, "done" if done else last if last in ("failed", "nothing") else "")
+
+    def run_ticked(self):
+        steps = [s for s, v in self.step_vars.items() if v.get()]
+        if not steps:
+            messagebox.showwarning("Pipeline", "Tick at least one step first.")
+            return
+        self.run_steps(steps, redo=not self.var_skip_done.get())
+
+    def run_steps(self, steps, redo):
+        """Runs these steps on the open song, or on all of Songs\\input"""
+        everything = self.seg_target.get() == "All songs"
+        if not everything and not self._require_folder():
+            return
+        if everything:
+            count = len(run_pipeline.all_songs())
+            names = "\n".join("• " + run_pipeline.STEPS[s] for s in steps)
+            if not messagebox.askyesno("All songs", f"Run this on every song ({count})?\n\n{names}\n\n" + (
+                    "Finished steps are done again." if redo else "Finished steps are skipped.") + (
+                    "\nTimes you changed by hand may be replaced; a backup is kept." if "time" in steps else "")):
+                return
+        folder = self.current_folder
+        editor = self.winfo_toplevel().right_panel
+        if folder and editor.has_unsaved_notepad():
+            editor.save_notepad_lyrics()    # use the words that are on screen
+        if {"karaoke": "karaoke", "lyric": "check"}.get(editor.active_media_type) in steps:
+            editor.release_media()          # Windows can't replace a video that is open
+
+        self._stop_file = os.path.join(tempfile.gettempdir(), f"karaoke_stop_{os.getpid()}_{time.time_ns()}")
+        args = (["--all"] if everything else [folder]) + [
+            "--steps", ",".join(steps), "--method", TIMING_METHODS[self.cbo_method.get()], "--stop-file", self._stop_file]
+        if redo:
+            args.append("--redo")
+
+        def on_line(line):
+            if line.startswith("@STEP "):
+                _, step, state = line.split()
+                if everything:      # other songs: only show it
+                    text, color = STEP_MARKS[state]
+                    self.after(0, lambda: self.step_marks[step].configure(text=text, text_color=color))
+                else:
+                    self.after(0, lambda: self.current_folder == folder and self._mark(step, state))
+            elif line.startswith("@SONG "):
+                _, i, n = line.split()
+                self.after(0, lambda: self._next_song(i, n))
+            else:
+                self.log_message(line)
+
+        def on_done(ok):
+            self.after(0, lambda: self._steps_finished(folder, everything))
+
+        for b in (self.btn_run_steps, *self.step_btns.values()):
+            b.configure(state="disabled")
+        self.btn_run_steps.configure(text="⏳ Working...")
+        self.btn_stop_steps.configure(state="normal", text="⏹ Stop")
+        self.runner.run_script_async("run_pipeline.py", args=args, log_callback=on_line, completion_callback=on_done)
+
+    def _next_song(self, i, n):
+        if n != "1":
+            self.btn_run_steps.configure(text=f"⏳ Song {i} of {n}")
+            for mark in self.step_marks.values():
+                mark.configure(text="")
+
+    def stop_steps(self):
+        open(self._stop_file, "w").close()
+        self.btn_stop_steps.configure(state="disabled", text="Stopping")
+
+    def _steps_finished(self, folder, everything):
+        if os.path.exists(self._stop_file):
+            os.remove(self._stop_file)
+        for b in (self.btn_run_steps, *self.step_btns.values()):
+            b.configure(state="normal")
+        self.btn_run_steps.configure(text="▶ Run ticked steps")
+        self.btn_stop_steps.configure(state="disabled", text="⏹ Stop")
+        if everything:
+            self.refresh_marks()
+        if folder:
+            self._show_new_timing(folder)
 
     def open_current_folder(self):
         target = self.current_folder or INPUT_ROOT
@@ -336,23 +514,6 @@ class CreatorPanel(ctk.CTkFrame):
         self.run_pipeline_step("find_singers.py", args=[folder] + (["--clipboard"] if from_clipboard else []),
                                completion_callback=on_done)
 
-    def auto_time_lyrics(self):
-        if not self._require_folder():
-            return
-        folder = self.current_folder
-        editor = self.winfo_toplevel().right_panel
-        if editor.has_unsaved_notepad():
-            editor.save_notepad_lyrics()    # time the words that are on screen
-        self.btn_auto_time.configure(state="disabled", text="⏳ Timing...")
-
-        def on_done(ok):
-            self.after(0, lambda: self.btn_auto_time.configure(state="normal", text="⏱ Auto-time lyrics (this song)"))
-            if ok:
-                self._show_new_timing(folder)
-
-        self.run_pipeline_step("time_lyrics.py", args=[folder, "--method", TIMING_METHODS[self.cbo_method.get()]],
-                               completion_callback=on_done)
-
     def _reset_yt_button(self):
         def do():
             self.btn_yt_go.configure(state="normal", text="🚀 Download & Auto-Build")
@@ -393,15 +554,3 @@ class CreatorPanel(ctk.CTkFrame):
             self.after(0, do)
 
         self.run_pipeline_step("cut_start.py", args=[folder, cut_sec], completion_callback=on_done)
-
-    def make_lyric_check_video(self):
-        if not self._require_folder():
-            return
-        self.log_message(f"\n--- Building lyric check video for: {self.current_folder} ---\n")
-        self.run_pipeline_step("make_karaoke_videos.py", args=[self.current_folder])
-
-    def make_karaoke_video(self):
-        if not self._require_folder():
-            return
-        self.log_message(f"\n--- Building Karaoke Video for: {self.current_folder} ---\n")
-        self.run_pipeline_step("finalize_karaoke.py", args=[self.current_folder])

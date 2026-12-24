@@ -4,7 +4,8 @@ start.bat   (first time: install.bat, then download_models.bat for the models)
 ***FAST WAY***
 Creator tab: type "Artist - Song" or paste a YouTube link, press Download & Auto-Build.
 Gets the video + lyrics, separates vocals and times the words. Then fix what is off in the editor.
-Auto-time lyrics - redo the word timing for a song you already have (keeps a backup)
+Pipeline - for a song you already have: open it, tick the steps you want, press Run ticked steps.
+A check mark = this song already has it, and it is skipped. Click a step's name to run only that one. All songs = every song folder.
 Manual way below, if something is not found:
 
 ***MUSIC VIDEO***

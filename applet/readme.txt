@@ -158,17 +158,7 @@ The `CreatorPanel` triggers external scripts inside `..\scripts` using `ScriptRu
 
 | UI Button in `CreatorPanel` | Script Called in `..\scripts` | Function / Purpose |
 | --- | --- | --- |
-| **1. Separate Vocals** | `separator.py`<br> | Extracts vocal tracks (`vocals.wav`) and instrumental tracks from the source song audio. |
-| **2. Transcribe Lyrics** | `transcribe_lyrics.py`<br> | Runs Whisper / WhisperX model engines against `vocals.wav` to create raw or forced transcription files (`vocals2.json` / `vocal_chunks.json`). |
-| **3. Align Lyrics** | `timestamp_starter.py`<br>
-
-<br>→ `timestamp_filler.py`<br>
-
-<br>→ `assign_lyrics.py`<br> | **Sequential Execution Chain:**<br>
-
-<br>1. Prepares timestamp anchors.<br>
-
-<br>2. Interpolates gap timings.<br>
-
-<br>3. Assigns lyrics to precise audio alignments. |
-| **4. Organize Songs** | `organize_songs.py`<br> | Cleans up workspace folders and organizes rendered outputs into dedicated song directories. |
+| **Pipeline: ticked steps 1-6** | `run_pipeline.py` | Runs the ticked steps on one or all songs, and skips finished ones. It calls `separator.py`, `time_lyrics.py`, `find_singers.py`, `make_karaoke_videos.py` and `finalize_karaoke.py`. Lines starting with `@STEP` / `@SONG` update the marks next to the steps. |
+| **Download & Auto-Build** | `get_song.py` | Song name or link to a song folder with timed lyrics. |
+| **Cut From Start** | `cut_start.py` | Trims video, music and lyrics. |
+| **Older steps, by hand** | `lyric_fetcher.py`, `transcribe_lyrics.py`, `generate_timestamped_lyrics.py`, `align_line_lyrics.py` | The separate WhisperX steps. |

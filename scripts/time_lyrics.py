@@ -281,7 +281,7 @@ def run(folder, method="best", sources=None, keep_edits=None):
     sources = sources if sources is not None else find_sources(folder)
     audio = None if method == "srt" else load_vocals(folder)
     if method != "srt" and audio is None:
-        raise RuntimeError("vocals.wav is missing. Run '1. Separate Vocals' first.")
+        raise RuntimeError("vocals.wav is missing. Run '1. Separate vocals' first.")
     if method == "srt" and sources:
         sources = [s for s in sources if has_times(s[1])] or sources
 
@@ -329,6 +329,9 @@ def run(folder, method="best", sources=None, keep_edits=None):
             shutil.copy2(target, backup)
             print(f"💾 Previous lyrics saved as {os.path.basename(backup)}")
     ls.write_timed_txt(target, rows, [l.get("singer") for l in lines])
+    if target.endswith("applet_lyrics.txt"):
+        import run_pipeline
+        run_pipeline.mark_timed(folder, method)     # so that the pipeline can skip it next time
     print(f"✅ {os.path.basename(target)}: {len(rows)} lines, {sum(map(len, rows))} words "
           f"in {time.time() - t0:.0f} s")
     return target
