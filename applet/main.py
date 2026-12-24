@@ -65,7 +65,8 @@ class KaraokeMakerApplet(ctk.CTk):
         # Lyrics Source Panel inside Tab 2
         self.lyrics_panel = LyricsSourcePanel(
             tab_lyrics,
-            on_lyrics_updated_callback=self.right_panel.on_applet_lyrics_reloaded
+            on_lyrics_updated_callback=self.right_panel.on_applet_lyrics_reloaded,
+            on_settings_callback=self.right_panel.open_lyrics_settings
         )
         self.lyrics_panel.pack(fill="both", expand=True)
 

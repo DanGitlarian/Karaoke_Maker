@@ -13,6 +13,8 @@ if scripts_dir not in sys.path:
 
 from ui_components import ToolTip
 from editor_panel_logic import EditorPanelLogic
+from lyrics_settings_panel import LyricsSettingsPanel
+import lyric_style
 
 
 class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
@@ -127,8 +129,30 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
         )
         self.btn_refresh_notepad.pack(side="left", padx=4)
 
+        # Who sings: tags the lines selected in the notepad, or the current line
+        self.singer_buttons = {}
+        ctk.CTkLabel(self.notepad_bar, text="Singer:", font=("Arial", 11)).pack(side="left", padx=(8, 2))
+        for tag, label, width, tip in (
+                ("1", "1", 26, "First singer (left)"), ("2", "2", 26, "Second singer (right)"),
+                ("both", "Both", 42, "Harmony: both together (middle)"),
+                ("side", "Side", 42, "Insert or backing line, in its own row on the side"),
+                ("3", "3", 26, "Third singer"), ("4", "4", 26, "Fourth singer"),
+                (None, "None", 42, "Remove the tag: lead singer, middle")):
+            btn = ctk.CTkButton(self.notepad_bar, text=label, width=width, height=26, text_color="black",
+                                fg_color="#a4b0be", hover_color="#dfe4ea", font=("Arial", 12, "bold"),
+                                command=lambda t=tag: self.tag_singer(t))
+            btn.pack(side="left", padx=1)
+            ToolTip(btn, tip + ".\nSelect several lines in the notepad to set them all at once,\n"
+                               "otherwise it sets the current line (with LET it moves to the next).")
+            self.singer_buttons[tag] = btn
+        self.btn_split_line = ctk.CTkButton(self.notepad_bar, text="✂", width=28, height=26, fg_color="#57606f",
+                                            command=self.split_line)
+        self.btn_split_line.pack(side="left", padx=(4, 1))
+        ToolTip(self.btn_split_line, "Splits the current line before the selected word,\n"
+                                     "for when another singer takes over halfway")
+
         self.btn_save_notepad = ctk.CTkButton(
-            self.notepad_bar, text="💾 Apply Notepad Changes", width=160, height=26,
+            self.notepad_bar, text="💾 Apply Changes", width=120, height=26,
             fg_color="#2ed573", hover_color="#26af5f", text_color="black", command=self.save_notepad_lyrics
         )
         self.btn_save_notepad.pack(side="right", padx=4)
@@ -140,6 +164,10 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
             wrap="word"
         )
         self.txt_lyrics_editor.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+
+        self.lyrics_settings = LyricsSettingsPanel(self.notepad_frame, on_change=self.on_lyrics_style_changed,
+                                                   on_close=self.close_lyrics_settings)
+        self.color_singer_buttons()
 
         # --- Bottom Pane: Video Canvas ---
         self.video_box = ctk.CTkFrame(self.paned_window, fg_color="black", corner_radius=0)

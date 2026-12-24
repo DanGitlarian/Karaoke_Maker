@@ -3,6 +3,7 @@ import os
 os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
 
 import re
+import singers
 import gc
 import sys
 import torch
@@ -39,6 +40,7 @@ def parse_line_lyrics(line_lyrics_path):
             lines_data.append(None)
             continue
 
+        singer, line_str = singers.split_tag(line_str)
         tokens = token_pattern.findall(line_str)
         if not tokens:
             continue
@@ -59,7 +61,8 @@ def parse_line_lyrics(line_lyrics_path):
             "start": start_time,
             "end": end_time,
             "raw_text": " ".join(words),
-            "words": words
+            "words": words,
+            "singer": singer
         })
 
     return lines_data
@@ -157,7 +160,7 @@ def process_single_folder(folder_path, align_model=None, align_metadata=None):
 
                 formatted_words.append(f"{orig_word}({g_start})({g_end})")
 
-            output_lines.append(" ".join(formatted_words) + "nl")
+            output_lines.append(singers.prefix(line_item["singer"]) + " ".join(formatted_words) + "nl")
 
         except Exception as e:
             print(f"Warning: Failed aligning line '{raw_text}': {e}")
@@ -170,7 +173,7 @@ def process_single_folder(folder_path, align_model=None, align_metadata=None):
                 g_end = round(line_start + ((idx + 1) * step), 3)
                 formatted_words.append(f"{orig_word}({g_start})({g_end})")
 
-            output_lines.append(" ".join(formatted_words) + "nl")
+            output_lines.append(singers.prefix(line_item["singer"]) + " ".join(formatted_words) + "nl")
 
     # Save output specifically to aligned_lyrics.txt
     with open(output_aligned_path, "w", encoding="utf-8") as f:

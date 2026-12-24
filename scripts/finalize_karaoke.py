@@ -48,11 +48,9 @@ def burn_karaoke_video(video_path, audio_path, ass_path, out_path):
 
 
 def ensure_preview_ass(target_folder, lyrics_ass):
-    """(Re)build preview_lyrics.ass from applet_lyrics.txt if it is missing or older."""
+    """Build preview_lyrics.ass from applet_lyrics.txt with the current lyrics settings."""
     applet_lyrics = os.path.join(target_folder, "applet_lyrics.txt")
     if not os.path.exists(applet_lyrics):
-        return
-    if os.path.exists(lyrics_ass) and os.path.getmtime(lyrics_ass) >= os.path.getmtime(applet_lyrics):
         return
     try:
         from km_config import APPLET_DIR

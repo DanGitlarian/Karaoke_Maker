@@ -21,7 +21,7 @@ TIMING_METHODS = {
 }
 
 # Imported by other scripts, or need arguments the "Other scripts" list can't give
-HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "lyric_sources.py", "lyric_aligner.py",
+HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "singers.py", "lyric_style.py", "lyric_sources.py", "lyric_aligner.py",
                   "whisperx_timing.py", "time_lyrics.py", "get_song.py")
 
 

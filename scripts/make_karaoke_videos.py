@@ -2,6 +2,7 @@ from km_config import FFMPEG, SONGS_INPUT
 import os
 import subprocess
 import video_layout
+from finalize_karaoke import ensure_preview_ass
 
 # === CONFIG ===
 ROOT_DIR = SONGS_INPUT
@@ -47,6 +48,7 @@ def process_single_folder(song_folder):
     song_name = os.path.basename(os.path.normpath(song_folder))
     video = os.path.join(song_folder, VIDEO_NAME)
     ass = os.path.join(song_folder, "preview_lyrics.ass")   # what the applet editor exports
+    ensure_preview_ass(song_folder, ass)
     if not os.path.exists(ass):
         ass = os.path.join(song_folder, LYRICS_NAME)
     output = os.path.join(song_folder, song_name + OUTPUT_SUFFIX)

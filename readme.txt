@@ -33,6 +33,17 @@ Section 3 : Playhead/bookmark
 Section 4 : Timing
 !Section 5 : Save! - Most important / complex
 
+**Duets / several singers**
+Buttons "Singer: 1 2 Both Side 3 4 None" above the notepad. Select lines in the notepad (or just use the current line) and press one.
+1 = left, blue.  2 = right, green.  Both = harmony, middle, yellow.  Side = inserts like (Turn around), own row on the side.
+No tag = lead singer, middle, yellow. Lines in (brackets) from the internet become Side by themselves.
+Scissors - splits the line before the selected word, for when the other singer takes over halfway.
+
+**Lyrics settings** (Lyrics Sources tab)
+Opens in place of the notepad: font, size, outline, height, colours, singer colours and sides, and
+Shift lyrics - shows all lyrics a bit earlier (-) or later (+) without changing the saved times.
+Saved per song. "Use for all songs" makes it the default.
+
 **Section 0 - Video**
 Video with subtitles
 Play/Pause

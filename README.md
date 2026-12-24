@@ -4,6 +4,7 @@ Turn a song name or YouTube link (or any song video) into a karaoke video: vocal
 
 - **Vocal separation** – bundled [vocal-separate](https://github.com/jianchang512/vocal-separate) (Spleeter) server, started automatically.
 - **Word timing** – line times from [LRCLIB](https://lrclib.net) or captions, refined by a letter-level aligner (wav2vec2). [WhisperX](https://github.com/m-bain/whisperX) methods are selectable too.
+- **Duets** – each singer has a colour and a side, harmonies in the middle, inserts on the side.
 - **YouTube download** – [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed inside the project venv, one click to update.
 - **Applet** – CustomTkinter + VLC editor to play lines/words and nudge timings, then render.
 
@@ -70,6 +71,20 @@ For a song you already have, **⏱ Auto-time lyrics** re-times it with the chose
 | SRT + interpolation (instant) | 49% | 12% |
 
 Best also works from plain `lyrics.txt` without line times (89%). It is English only. *WhisperX only* writes its own words, for songs with no lyrics online.
+
+**Duets and several singers:** tag lines with the **Singer** buttons above the notepad (select several lines to tag them together). The tag is stored at the start of the line in `applet_lyrics.txt`:
+
+| Tag | Who | Look |
+| --- | --- | --- |
+| `[1]` / `[2]` | first / second singer | left, blue / right, green |
+| `[both]` | harmony | middle, yellow |
+| `[side]` | inserts such as "(Turn around)" | own row on the side; lines in brackets online get this automatically |
+| `[3]` / `[4]` | more singers | left, orange / right, pink |
+| none | lead singer | middle, yellow |
+
+Two singers may overlap: each line has its own row. **✂** splits a line where the other singer takes over.
+
+**Lyrics settings** (Lyrics Sources tab) opens in place of the notepad: font, size, outline, height, colours, each singer's colour and side, and a **shift** that shows the lyrics earlier or later without touching the saved word times. Settings are per song; **Use for all songs** makes them your default.
 
 **Step by step** (buttons in the *Creator* tab, on the selected song or on all songs):
 

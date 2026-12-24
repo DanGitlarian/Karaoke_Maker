@@ -112,7 +112,8 @@ def save_sources(folder, sources):
     path = os.path.join(folder, "line_lyrics.txt")
     if timed and not os.path.exists(path):
         ls.write_timed_txt(path, [[(w, l["start"] if i == 0 else None, l["end"] if i == len(l["words"]) - 1 else None)
-                                   for i, w in enumerate(l["words"])] for l in timed])
+                                   for i, w in enumerate(l["words"])] for l in timed],
+                           [l["singer"] for l in timed])
 
 
 def get_song(query, method="best", browser=None, download_only=False):
@@ -154,6 +155,9 @@ def get_song(query, method="best", browser=None, download_only=False):
         sources = found + sources if sources and "automatic" in sources[0][0] else sources + found
         for label, lines in sources:
             print(f"📝 {label}: {len(lines)} lines")
+        inserts = sum(l["singer"] == "side" for l in sources[0][1]) if sources else 0
+        if inserts:
+            print(f"👥 {inserts} backing lines (in brackets) go on the side")
         if not sources:
             print("⚠ No captions or lyrics found online.")
 

@@ -22,5 +22,8 @@ removable/
 *.lnk
 *.log
 
+# --- your lyrics look ---
+scripts/lyrics_defaults.json
+
 # --- secrets ---
 secrets.env

@@ -2,7 +2,8 @@
 Finds and reads lyrics: LRCLIB (free time-synced lyrics database), YouTube captions,
 .srt/.lrc files and the project's own word(start)(end) files.
 
-Everything becomes a list of lines: {"words": [...], "start": sec or None, "end": sec or None}
+Everything becomes a list of lines:
+{"words": [...], "start": sec or None, "end": sec or None, "singer": tag or None (see singers.py)}
 """
 import difflib
 import json
@@ -10,6 +11,8 @@ import os
 import re
 import urllib.parse
 import urllib.request
+
+import singers
 
 CUE = re.compile(r"\b(music|instrumental|applause|cheer\w*|laugh\w*|silence|playing|singing|vocali[sz]ing)\b", re.I)
 MAX_LINE_SEC = 8.0
@@ -26,7 +29,31 @@ def clean_words(text):
 
 
 def make_line(text, start=None, end=None):
-    return {"words": clean_words(text), "start": start, "end": end}
+    """Lyrics sites put backing vocals in brackets: '(Turn around)' becomes a [side] line."""
+    singer, text = singers.split_tag(text)
+    line = {"words": clean_words(text), "start": start, "end": end, "singer": singer}
+    m = re.search(r"\(([^()]*)\)[\s♪.,!?]*$", text)
+    if m and not singer and line["words"]:
+        echo = clean_words(m[0])
+        if len(echo) == len(line["words"]):
+            line["singer"] = "side"
+        elif echo:
+            line["echo"] = len(echo)        # tidy() makes it a line of its own
+    return line
+
+
+def split_echo(line):
+    """'I love you (love you)' -> a lead line and a [side] line, timed by letter count."""
+    n = line.pop("echo", 0)
+    if not n:
+        return [line]
+    main, echo = line["words"][:-n], line["words"][-n:]
+    a, b = line["start"], line["end"]
+    cut = None
+    if a is not None:
+        size = lambda ws: sum(len(w) + 1 for w in ws)
+        cut = a + (b - a) * size(main) / size(line["words"])
+    return [{**line, "words": main, "end": cut}, {**line, "words": echo, "start": cut, "singer": "side"}]
 
 
 def tidy(lines):
@@ -38,9 +65,10 @@ def tidy(lines):
         limit = nxt["start"] if nxt and nxt["start"] is not None else cur["start"] + MAX_LINE_SEC
         if cur["end"] is None:
             cur["end"] = min(limit, cur["start"] + MAX_LINE_SEC)
-        elif nxt and nxt["start"] is not None and cur["start"] < limit < cur["end"]:
+        elif (nxt and nxt["start"] is not None and cur["start"] < limit < cur["end"]
+              and cur.get("singer") == nxt.get("singer")):      # two singers may overlap
             cur["end"] = limit
-    return lines
+    return [part for l in lines for part in split_echo(l)]
 
 
 # ---------------------------------------------------------------- file formats
@@ -95,10 +123,12 @@ def parse_timed_txt(text):
     """The project's own format: word(start)(end) word(start)(end)nl"""
     lines = []
     for row in text.splitlines():
+        singer, row = singers.split_tag(row)
         toks = re.findall(r"([^\s()]+)?\(([0-9.]*)\)\(([0-9.]*)\)", row)
         starts = [float(t[1]) for t in toks if t[1]]
         ends = [float(t[2]) for t in toks if t[2]]
         line = make_line(" ".join(t[0] for t in toks), min(starts, default=None), max(ends, default=None))
+        line["singer"] = singer
         lines.append(line)
     return tidy(lines)
 
@@ -116,12 +146,12 @@ def read_file(path):
     return parse_timed_txt(text) if re.search(r"\([0-9.]*\)\([0-9.]*\)", text) else parse_plain(text)
 
 
-def write_timed_txt(path, rows):
-    """rows: [[(word, start, end), ...], ...]"""
+def write_timed_txt(path, rows, tags=None):
+    """rows: [[(word, start, end), ...], ...], tags: the singer of each row"""
     num = lambda v: "" if v is None else f"{v:.3f}"
     with open(path, "w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(" ".join(f"{w}({num(s)})({num(e)})" for w, s, e in row) + "nl\n")
+        for row, tag in zip(rows, tags or [None] * len(rows)):
+            f.write(singers.prefix(tag) + " ".join(f"{w}({num(s)})({num(e)})" for w, s, e in row) + "nl\n")
 
 
 # ---------------------------------------------------------------- song names

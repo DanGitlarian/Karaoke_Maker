@@ -158,8 +158,53 @@ def method_srt(lines):
                            if l["start"] is not None else [(None, None)] * len(l["words"]) for l in lines])
 
 
+def overlapping(lines):
+    """Lines sung over the one before by someone else. They need a pass of their own."""
+    out, last = set(), None
+    for i, l in enumerate(lines):
+        if l["start"] is None:
+            continue
+        if last and l.get("singer") != last.get("singer") and l["start"] < last["end"] - 0.3:
+            out.add(i)
+        else:
+            last = l
+    return out
+
+
+def align_over(lines, windows, heard):
+    """
+    Two voices at once are hard to hear apart. Lines that were heard clearly and near their
+    place get real word times, the others are interpolated.
+    """
+    out = []
+    for l, row, (start, end) in zip(lines, la.align([l["words"] for l in lines], *heard, windows), windows):
+        ok = [w for w in row if w and w[2] >= la.MIN_SCORE]
+        clear = (np.mean([w[2] if w else 0 for w in row]) >= 0.3
+                 and abs(ok[0][0] - start) < 0.8 and abs(ok[-1][1] - end) < 0.8)
+        out.append(la.interpolate(l["words"], [w[:2] if clear and w in ok else None for w in row], (start, end)))
+    return out
+
+
 def method_best(sources, audio):
-    emissions, vocab, frame = la.compute_emissions(audio)
+    heard = la.compute_emissions(audio)
+    over = overlapping(sources[0][1]) if len(sources) == 1 else set()
+    if not over:
+        return align_song(sources, heard, len(audio) / la.SAMPLE_RATE)
+
+    name, lines = sources[0]
+    print(f"👥 {len(over)} lines overlap another singer")
+    first, rows = align_song([(name, [l for i, l in enumerate(lines) if i not in over])], heard,
+                             len(audio) / la.SAMPLE_RATE)
+    second = [l for i, l in enumerate(lines) if i in over]
+    windows = [(l["start"], l["end"]) for l in second]
+    times = align_over(second, windows, heard)
+    both = list(zip(first, rows)) + list(zip(second, la.add_tails(to_rows(second, times))))
+    both.sort(key=lambda p: p[1][0][1])
+    return [p[0] for p in both], [p[1] for p in both]
+
+
+def align_song(sources, heard, duration):
+    emissions, vocab, frame = heard
     ranked, done = [], {}
     for name, lines in sources:
         words = tuple(tuple(l["words"]) for l in lines)
@@ -214,7 +259,7 @@ def method_best(sources, audio):
         filled.append(ts)
         times[i] = ts
     times = filled
-    return lines, la.add_tails(to_rows(lines, fill_song(lines, times, len(audio) / la.SAMPLE_RATE)))
+    return lines, la.add_tails(to_rows(lines, fill_song(lines, times, duration)))
 
 
 def group_words(words, max_words=8, max_gap=0.8):
@@ -283,7 +328,7 @@ def run(folder, method="best", sources=None, keep_edits=None):
             backup = os.path.join(folder, time.strftime("applet_lyrics_backup_%Y%m%d_%H%M%S.txt"))
             shutil.copy2(target, backup)
             print(f"💾 Previous lyrics saved as {os.path.basename(backup)}")
-    ls.write_timed_txt(target, rows)
+    ls.write_timed_txt(target, rows, [l.get("singer") for l in lines])
     print(f"✅ {os.path.basename(target)}: {len(rows)} lines, {sum(map(len, rows))} words "
           f"in {time.time() - t0:.0f} s")
     return target

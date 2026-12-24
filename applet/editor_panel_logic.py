@@ -1,8 +1,13 @@
 import os
 import re
 import generate_ass
+import lyric_style
+import singers
 import video_layout
 import vlc
+from tkinter import messagebox
+
+WORD_TOKEN = re.compile(r'([^\s\(\)]+)?\(([0-9\.]*)\)\(([0-9\.]*)\)')
 
 
 class EditorPanelLogic:
@@ -35,9 +40,10 @@ class EditorPanelLogic:
                 processed_lines.append(line)
             else:
                 # Process words: attach ()() to each word and add 'nl' at the end
+                singer, stripped = singers.split_tag(stripped)
                 words = stripped.split()
                 formatted_words = [f"{word}()()" for word in words]
-                new_line = " ".join(formatted_words) + "nl"
+                new_line = singers.prefix(singer) + " ".join(formatted_words) + "nl"
                 processed_lines.append(new_line)
 
         # Update text box with formatted text
@@ -69,6 +75,7 @@ class EditorPanelLogic:
 
             # Strip existing trailing 'nl' or newline markers for parsing
             clean_line = re.sub(r'(\\n\d+|n\d+|nl\d*)\s*$', '', stripped, flags=re.IGNORECASE).strip()
+            singer, clean_line = singers.split_tag(clean_line)
             tokens = token_pattern.findall(clean_line)
 
             if not tokens:
@@ -108,7 +115,7 @@ class EditorPanelLogic:
                     formatted_words.append(f"{word_text}({w_start:.3f})({w_end:.3f})")
                     current_cursor += word_dur
 
-                processed_lines.append(" ".join(formatted_words) + "nl")
+                processed_lines.append(singers.prefix(singer) + " ".join(formatted_words) + "nl")
             else:
                 # If boundaries are missing, attach 'nl' marker if not already present
                 if not re.search(r'(\\n\d+|n\d+|nl\d*)\s*$', stripped, re.IGNORECASE):
@@ -315,6 +322,122 @@ class EditorPanelLogic:
             end_idx = f"1.0 + {match.end()} chars"
             tk_text.tag_add("nl_tag", start_idx, end_idx)
 
+        # Singer tags in the singer's colour
+        style = lyric_style.load(self.current_folder or None)["singers"]
+        for tag in singers.TAGS:
+            tk_text.tag_config(f"singer_{tag}", foreground=style[tag]["color"], background="#2f3542")
+            tk_text.tag_remove(f"singer_{tag}", "1.0", "end")
+        for row, line in enumerate(content.splitlines(), 1):
+            match = singers.TAG.match(line)
+            if match:
+                tk_text.tag_add(f"singer_{match[1].lower()}", f"{row}.0", f"{row}.{match.end()}")
+
+    # ------------------------------------------------------------ singers
+    def _notepad_rows(self):
+        """-> (text lines, numbers of the text lines that hold a lyric line)"""
+        rows = self.txt_lyrics_editor.get("1.0", "end-1c").split("\n")
+        return rows, [i for i, row in enumerate(rows) if WORD_TOKEN.search(row)]
+
+    def _save_rows(self, rows, line_idx):
+        scroll = self.txt_lyrics_editor.yview()[0]
+        self.txt_lyrics_editor.delete("1.0", "end")
+        self.txt_lyrics_editor.insert("1.0", "\n".join(rows))
+        self.save_notepad_lyrics()
+        self.txt_lyrics_editor.yview_moveto(scroll)
+        self.select_line(line_idx)
+
+    def select_line(self, idx):
+        labels = self.cbo_lines.cget("values")
+        if 0 <= idx < len(labels):
+            self.cbo_lines.set(labels[idx])
+            self.on_line_selected(labels[idx])
+
+    def tag_singer(self, tag):
+        """Sets who sings the lines selected in the notepad, or else the current line."""
+        rows, lyric_rows = self._notepad_rows()
+        if not self.current_folder or not lyric_rows:
+            return
+        current = min(self.current_line_idx, len(lyric_rows) - 1)
+        selected = self.txt_lyrics_editor._textbox.tag_ranges("sel")
+        if selected:
+            first, last = (tuple(map(int, str(i).split("."))) for i in selected[:2])
+            end = last[0] - (last[1] == 0)      # selection ends before this line starts
+            chosen = [i for i in lyric_rows if first[0] <= i + 1 <= end]
+        else:
+            chosen = [lyric_rows[current]]
+        for i in chosen:
+            rows[i] = singers.prefix(tag) + singers.split_tag(rows[i])[1]
+        self._save_rows(rows, current)
+        if not selected and self.var_let.get():
+            self.advance_next_line()
+
+    def split_line(self):
+        """Splits the current line before the selected word."""
+        rows, lyric_rows = self._notepad_rows()
+        labels = self.cbo_words.cget("values")
+        if not self.current_folder or self.current_line_idx >= len(lyric_rows) or self.cbo_words.get() not in labels:
+            return
+        word = labels.index(self.cbo_words.get())
+        if word == 0:
+            messagebox.showinfo("Split line", "First choose the word that should start the new line.")
+            return
+        i = lyric_rows[self.current_line_idx]
+        singer, text = singers.split_tag(rows[i])
+        words = [m[0] for m in WORD_TOKEN.finditer(text)]
+        if word >= len(words):
+            return
+        rows[i:i + 1] = [singers.prefix(singer) + " ".join(part) + "nl" for part in (words[:word], words[word:])]
+        self._save_rows(rows, self.current_line_idx + 1)
+
+    # ------------------------------------------------------------ lyrics settings
+    def open_lyrics_settings(self):
+        """Swaps the notepad for the lyrics settings (the button toggles)."""
+        if not self.txt_lyrics_editor.winfo_manager():     # the notepad is hidden: already open
+            self.close_lyrics_settings()
+            return
+        self.lyrics_settings.set_folder(self.current_folder)
+        self.notepad_bar.pack_forget()
+        self.txt_lyrics_editor.pack_forget()
+        self.lyrics_settings.pack(fill="both", expand=True, padx=4, pady=4)
+        self._notepad_height = self.notepad_frame.winfo_height()
+        self.paned_window.paneconfigure(self.notepad_frame, height=max(self._notepad_height, 310))
+
+    def close_lyrics_settings(self):
+        self.lyrics_settings.pack_forget()
+        self.paned_window.paneconfigure(self.notepad_frame, height=self._notepad_height)
+        self.notepad_bar.pack(fill="x", padx=6, pady=(4, 2))
+        self.txt_lyrics_editor.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+
+    def on_lyrics_style_changed(self):
+        self.color_singer_buttons()
+        self.highlight_newline_tags()
+        self._export_and_attach_subtitles()
+        if self.active_media_type.startswith("song_video") and not self.player.is_playing():
+            self.after(300, self._show_paused_subtitles)
+
+    def _show_paused_subtitles(self):
+        """VLC only draws new subtitles while playing: play a silent moment, then pause again.
+        Starts just before a slice, so that every line on screen comes back."""
+        if self.player.is_playing():
+            return
+        cut = generate_ass.SLICE
+        start = int((self.get_player_time() + 0.1) / cut) * cut    # +0.1: stay put when repeated
+        self.player.audio_set_mute(True)
+        self.player.set_time(max(0, int(start * 1000) - 20))
+        self.player.play()
+
+        def stop():
+            if self.btn_play.cget("text") != "⏸ Pause":     # unless Play was pressed meanwhile
+                self.player.set_pause(1)
+            self.player.audio_set_mute(False)
+        self.after(250, stop)
+
+    def color_singer_buttons(self):
+        style = lyric_style.load(self.current_folder or None)["singers"]
+        for tag, btn in self.singer_buttons.items():
+            if tag:
+                btn.configure(fg_color=style[tag]["color"])
+
     def save_notepad_lyrics(self):
         """Saves top notepad content back to applet_lyrics.txt and reloads parsed timings."""
         if not self.current_folder:
@@ -463,7 +586,8 @@ class EditorPanelLogic:
                 st = f"({w['start']:.3f})" if isinstance(w['start'], (int, float)) else "()"
                 et = f"({w['end']:.3f})" if isinstance(w['end'], (int, float)) else "()"
                 formatted_words.append(f"{w['word']}{st}{et}")
-            lines_output.append(" ".join(formatted_words) + "nl\n")
+            tag = singers.prefix(getattr(line, "singer", None))
+            lines_output.append(tag + " ".join(formatted_words) + "nl\n")
 
         out_path = os.path.join(self.current_folder, "applet_lyrics.txt")
         with open(out_path, "w", encoding="utf-8") as f:
@@ -528,6 +652,8 @@ class EditorPanelLogic:
             self._populate_lines_combo()
 
         self.var_small_video.set(video_layout.is_small(folder_path))
+        self.lyrics_settings.set_folder(folder_path)
+        self.color_singer_buttons()
         self.load_notepad_lyrics()
         self._check_media_availability_and_load_default()
 
@@ -690,7 +816,8 @@ class EditorPanelLogic:
         line_labels = []
         for idx, line in enumerate(self.parsed_lines):
             line_str = " ".join([w['word'] for w in line[:4]])
-            line_labels.append(f"L{idx+1}: {line_str}...")
+            tag = getattr(line, "singer", None)
+            line_labels.append(f"L{idx+1}{f' [{tag}]' if tag else ''}: {line_str}...")
 
         self.cbo_lines.configure(values=line_labels)
         self.cbo_lines.set(line_labels[0])
@@ -698,16 +825,19 @@ class EditorPanelLogic:
 
     def on_line_selected(self, selected_text):
         try:
-            line_num_str = selected_text.split(":")[0].replace("L", "")
-            self.current_line_idx = int(line_num_str) - 1
+            self.current_line_idx = int(re.match(r"L(\d+)", selected_text)[1]) - 1
             words = self.parsed_lines[self.current_line_idx]
 
-            word_labels = [f"{w['word']}" for w in words]
+            # Repeated words get a number, otherwise only the first could be selected
+            word_labels, seen = [], {}
+            for w in words:
+                n = seen[w['word']] = seen.get(w['word'], 0) + 1
+                word_labels.append(w['word'] if n == 1 else f"{w['word']} ({n})")
             self.cbo_words.configure(values=word_labels)
             if word_labels:
                 self.cbo_words.set(word_labels[0])
                 self.on_word_selected(word_labels[0])
-        except (ValueError, IndexError):
+        except (ValueError, IndexError, TypeError):
             pass
 
     def on_word_selected(self, word_text):

@@ -25,7 +25,7 @@ class LyricsSourcePanel(ctk.CTkFrame):
         {"file": "timestamped_lyrics.txt", "label": "timestamped_lyrics.txt", "desc": "combined/complex timestamper"}
     ]
 
-    def __init__(self, parent, on_lyrics_updated_callback=None):
+    def __init__(self, parent, on_lyrics_updated_callback=None, on_settings_callback=None):
         super().__init__(parent)
         self.on_lyrics_updated = on_lyrics_updated_callback
         self.current_folder = ""
@@ -76,6 +76,15 @@ class LyricsSourcePanel(ctk.CTkFrame):
             command=self.handle_create_or_overwrite
         )
         self.btn_action.pack(padx=10, pady=(5, 10), fill="x")
+
+        # --- How the lyrics look ---
+        self.btn_settings = ctk.CTkButton(
+            self, text="🎨 Lyrics settings", fg_color="#8e44ad", hover_color="#9b59b6", text_color="white",
+            font=("Arial", 12, "bold"), command=on_settings_callback
+        )
+        self.btn_settings.pack(padx=10, pady=(0, 10), fill="x")
+        ToolTip(self.btn_settings, "Font, size, colours, timing shift and how singers are shown.\n"
+                                   "Opens in place of the notepad.")
 
     def _render_base_buttons(self):
         for src in self.BASE_SOURCES:

@@ -5,7 +5,8 @@ import shutil
 import sys
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
-from lyric_sources import clean_words
+from lyric_sources import clean_words, make_line
+import singers
 
 
 class FilledLyricsHandler:
@@ -70,7 +71,7 @@ class FilledLyricsHandler:
                         w_end = end_str if idx == len(words) - 1 else ""
                         formatted_words.append(f"{w}({w_start})({w_end})")
 
-                    out_lines.append(" ".join(formatted_words) + "nl")
+                    out_lines.append(singers.prefix(make_line(full_text)["singer"]) + " ".join(formatted_words) + "nl")
 
             with open(target_path, "w", encoding="utf-8") as f:
                 f.write("\n".join(out_lines) + "\n")
@@ -150,9 +151,10 @@ class FilledLyricsHandler:
                         out_lines.append("")
                         continue
 
+                    singer, line_str = singers.split_tag(line_str)
                     words = line_str.split()
                     word_strs = [f"{w}()()" for w in words]
-                    out_lines.append(" ".join(word_strs) + "nl")
+                    out_lines.append(singers.prefix(singer) + " ".join(word_strs) + "nl")
 
                 with open(target_path, "w", encoding="utf-8") as f:
                     f.write("\n".join(out_lines) + "\n")
@@ -176,8 +178,10 @@ class FilledLyricsHandler:
 
         raw_lines = content.splitlines()
         for raw_line in raw_lines:
+            singer, raw_line = singers.split_tag(raw_line)
             tokens = token_pattern.findall(raw_line)
-            line_words = []
+            line_words = singers.Line()
+            line_words.singer = singer
             for word_text, start, end in tokens:
                 line_words.append({
                     "word": word_text.strip() if word_text else "",
@@ -199,7 +203,8 @@ class FilledLyricsHandler:
                 s_str = f"{w['start']:.3f}".rstrip('0').rstrip('.') if w.get('start') is not None else ""
                 e_str = f"{w['end']:.3f}".rstrip('0').rstrip('.') if w.get('end') is not None else ""
                 word_strs.append(f"{w['word']}({s_str})({e_str})")
-            out_lines.append(" ".join(word_strs) + "nl" if word_strs else "")
+            tag = singers.prefix(getattr(line, "singer", None))
+            out_lines.append(tag + " ".join(word_strs) + "nl" if word_strs else "")
 
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write("\n".join(out_lines) + "\n")
