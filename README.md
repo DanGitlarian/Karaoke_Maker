@@ -1,9 +1,9 @@
 # 🎤 Karaoke Maker
 
-Turn a YouTube link (or any song video) into a karaoke video: vocals removed, word-by-word highlighted lyrics, with a GUI editor to fix the timing by hand.
+Turn a song name or YouTube link (or any song video) into a karaoke video: vocals removed, word-by-word highlighted lyrics, with a GUI editor to fix the timing by hand.
 
 - **Vocal separation** – bundled [vocal-separate](https://github.com/jianchang512/vocal-separate) (Spleeter) server, started automatically.
-- **Word timing** – [WhisperX](https://github.com/m-bain/whisperX) with the `faster-whisper-large-v2` model, forced to your lyrics when you have them.
+- **Word timing** – line times from [LRCLIB](https://lrclib.net) or captions, refined by a letter-level aligner (wav2vec2). [WhisperX](https://github.com/m-bain/whisperX) methods are selectable too.
 - **YouTube download** – [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed inside the project venv, one click to update.
 - **Applet** – CustomTkinter + VLC editor to play lines/words and nudge timings, then render.
 
@@ -33,6 +33,7 @@ download_models.bat
 
 | Key | What | Size | Needed? |
 |-----|------|------|---------|
+| `timing` | Word timing model for the **Best** method | ~1.3 GB | recommended (auto on first use) |
 | `whisper` | faster-whisper-large-v2 → `models\` | ~3 GB | yes |
 | `separate` | vocal-separate v0.0.4 (+ ffmpeg, 2-stem model) | ~0.8 GB | yes |
 | `stems` | Spleeter 4/5-stem models | ~0.4 GB | optional |
@@ -55,7 +56,20 @@ Copy `secrets.env.example` to `secrets.env` and add a [Genius API token](https:/
 start.bat
 ```
 
-**Fast path:** paste a YouTube URL → **🚀 Download & Auto-Build**. It downloads `song_video.mp4` + English captions into `Songs\input\<title>\`, separates vocals, times the words with WhisperX, builds `applet_lyrics.txt` and loads it in the editor. Tick **Render** to also produce `karaoke_video.mp4`.
+**Fast path:** type `Artist - Song` or paste a YouTube link → **🚀 Download & Auto-Build**. One run finds the song, downloads `song_video.mp4` and lyrics into `Songs\input\<Artist - Song>\`, and opens a first draft in the editor within seconds. It then separates the vocals and times every word. If you edit the draft meanwhile, your version is kept and the new timing goes to `aligned_lyrics.txt`. Tick **Render** to also produce `karaoke_video.mp4`.
+
+Same thing from a terminal: `venv_whisperx\Scripts\python scripts\get_song.py "Artist - Song"`.
+
+For a song you already have, **⏱ Auto-time lyrics** re-times it with the chosen method and keeps a backup. Words within 0.3 s of a human, measured on 2,805 words in 10 songs from [JamendoLyrics](https://github.com/f90/jamendolyrics), with line times that are about 0.25 s off:
+
+| Method | Within 0.3 s | More than 1 s off |
+| --- | --- | --- |
+| **Best: all combined** | 93% | 2.5% |
+| SRT + WhisperX | 69% | 13% |
+| WhisperX + interpolation | 63% | 29% |
+| SRT + interpolation (instant) | 49% | 12% |
+
+Best also works from plain `lyrics.txt` without line times (89%). It is English only. *WhisperX only* writes its own words, for songs with no lyrics online.
 
 **Step by step** (buttons in the *Creator* tab, on the selected song or on all songs):
 

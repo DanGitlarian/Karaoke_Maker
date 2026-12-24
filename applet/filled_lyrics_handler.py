@@ -2,6 +2,10 @@ import os
 import re
 import json
 import shutil
+import sys
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+from lyric_sources import clean_words
 
 
 class FilledLyricsHandler:
@@ -56,7 +60,7 @@ class FilledLyricsHandler:
                     end_str = f"{end_sec:g}" if end_sec is not None else ""
 
                     full_text = " ".join(text_lines)
-                    words = full_text.split()
+                    words = clean_words(full_text)   # brackets would break word(start)(end)
                     if not words:
                         continue
 

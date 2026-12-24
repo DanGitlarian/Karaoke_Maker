@@ -34,7 +34,7 @@ def parse_line_lyrics(line_lyrics_path):
         raw_lines = f.read().splitlines()
 
     for line in raw_lines:
-        line_str = line.replace('nl', '').strip()
+        line_str = re.sub(r'nl\s*$', '', line).strip()   # only the marker, not the 'nl' in 'only'
         if not line_str:
             lines_data.append(None)
             continue
@@ -138,11 +138,14 @@ def process_single_folder(folder_path, align_model=None, align_metadata=None):
             num_words = len(line_item["words"])
             step = (line_end - line_start) / max(num_words, 1)
 
+            next_ws = 0     # keeps repeated words apart
             for idx, orig_word in enumerate(line_item["words"]):
                 matched = None
-                for ws in word_segments:
+                for ws_idx in range(next_ws, len(word_segments)):
+                    ws = word_segments[ws_idx]
                     if ws.get("word", "").strip().lower() == orig_word.strip().lower():
                         matched = ws
+                        next_ws = ws_idx + 1
                         break
 
                 if matched and "start" in matched and "end" in matched:

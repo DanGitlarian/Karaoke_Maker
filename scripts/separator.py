@@ -30,6 +30,9 @@ SONG_SOURCES = ("song_video.mp4", "song.mp3", "song.wav", "song.m4a")
 
 
 # ---------------------------------------------------------------- server
+_started = None     # the server process, if this script started it
+
+
 def server_running():
     try:
         requests.get(VOCAL_SEPARATE_URL, timeout=2)
@@ -38,7 +41,16 @@ def server_running():
         return False
 
 
+def stop_server():
+    """The idle server keeps most of the GPU memory, which makes WhisperX crawl.
+    Only stops a server this script started."""
+    if _started and _started.poll() is None:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(_started.pid)], capture_output=True)
+        print("Stopped vocal-separate to free the GPU.")
+
+
 def ensure_server(timeout=180):
+    global _started
     if server_running():
         return True
     if not os.path.exists(VOCAL_SEPARATE_EXE):
@@ -48,7 +60,7 @@ def ensure_server(timeout=180):
 
     print("Starting vocal-separate server (first start can take a minute)...")
     flags = subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0
-    subprocess.Popen([VOCAL_SEPARATE_EXE], cwd=VOCAL_SEPARATE_DIR, creationflags=flags)
+    _started = subprocess.Popen([VOCAL_SEPARATE_EXE], cwd=VOCAL_SEPARATE_DIR, creationflags=flags)
 
     start = time.time()
     while time.time() - start < timeout:
@@ -166,4 +178,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        stop_server()

@@ -1,12 +1,7 @@
 import os
-import re
-import sys
-import glob
 import shutil
-import threading
 import subprocess
-import importlib.util
-from tkinter import messagebox, filedialog
+from tkinter import messagebox
 import customtkinter as ctk
 from script_runner import ScriptRunner, SCRIPTS_DIR
 from filled_lyrics_handler import FilledLyricsHandler
@@ -15,6 +10,19 @@ from ui_components import ToolTip
 import km_config
 
 INPUT_ROOT = km_config.SONGS_INPUT
+
+# Label -> --method of time_lyrics.py. The percentages are measured, see that file.
+TIMING_METHODS = {
+    "Best: all combined": "best",
+    "SRT + interpolation": "srt",
+    "SRT + WhisperX": "srt+whisperx",
+    "WhisperX + interpolation": "whisperx+interp",
+    "WhisperX only": "whisperx",
+}
+
+# Imported by other scripts, or need arguments the "Other scripts" list can't give
+HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "lyric_sources.py", "lyric_aligner.py",
+                  "whisperx_timing.py", "time_lyrics.py", "get_song.py")
 
 
 class CreatorPanel(ctk.CTkFrame):
@@ -31,20 +39,22 @@ class CreatorPanel(ctk.CTkFrame):
         # ==========================================
         # --- Quick YouTube One-Button Pipeline ---
         # ==========================================
-        ctk.CTkLabel(body, text="⚡ Quick YouTube Karaoke:", font=("Arial", 12, "bold")).pack(
+        ctk.CTkLabel(body, text="⚡ Quick Karaoke:", font=("Arial", 12, "bold")).pack(
             padx=6, pady=(6, 3), anchor="w")
 
-        self.ent_yt_url = ctk.CTkEntry(body, placeholder_text="Paste YouTube URL here...")
+        self.ent_yt_url = ctk.CTkEntry(body, placeholder_text="Artist - Song, or YouTube link")
         self.ent_yt_url.pack(padx=6, pady=3, fill="x")
 
         self.yt_opts_frame = ctk.CTkFrame(body, fg_color="transparent")
         self.yt_opts_frame.pack(fill="x", padx=6, pady=2)
 
-        self.var_use_whisperx = ctk.BooleanVar(value=True)
-        self.chk_whisperx = ctk.CTkCheckBox(self.yt_opts_frame, text="WhisperX",
-                                            variable=self.var_use_whisperx, width=80, font=("Arial", 11))
-        self.chk_whisperx.pack(side="left", padx=(0, 4))
-        ToolTip(self.chk_whisperx, "Use WhisperX to get word timings (needs the faster-whisper model)")
+        self.cbo_method = ctk.CTkComboBox(body, values=list(TIMING_METHODS), state="readonly", font=("Arial", 11))
+        self.cbo_method.set(next(iter(TIMING_METHODS)))
+        self.cbo_method.pack(padx=6, pady=3, fill="x")
+        ToolTip(self.cbo_method, "How words are timed. Words within 0.3 s of a human, on 10 test songs:\n"
+                                 "Best 93%, SRT + WhisperX 69%, WhisperX + interpolation 63%,\n"
+                                 "SRT + interpolation 49% (instant).\n"
+                                 "WhisperX only writes its own words: for songs without lyrics.")
 
         self.var_auto_finalize = ctk.BooleanVar(value=False)
         self.chk_auto_finalize = ctk.CTkCheckBox(self.yt_opts_frame, text="Render",
@@ -68,7 +78,7 @@ class CreatorPanel(ctk.CTkFrame):
         self.btn_yt_dl = ctk.CTkButton(yt_btns, text="⬇ Only", width=60, fg_color="#6c3483",
                                        command=lambda: self.start_youtube_pipeline(download_only=True))
         self.btn_yt_dl.pack(side="left")
-        ToolTip(self.btn_yt_dl, "Only download song_video.mp4 + captions into a new song folder")
+        ToolTip(self.btn_yt_dl, "Only download the video and lyrics, with quick interpolated timing")
 
         self.btn_yt_update = ctk.CTkButton(body, text="⟳ Update yt-dlp", height=22, fg_color="#444",
                                            font=("Arial", 11), command=self.update_ytdlp)
@@ -85,6 +95,12 @@ class CreatorPanel(ctk.CTkFrame):
         self.seg_target.set("This song")
         self.seg_target.pack(side="right")
 
+        self.btn_auto_time = ctk.CTkButton(body, text="⏱ Auto-time lyrics (this song)", fg_color="#27ae60",
+                                           hover_color="#2ecc71", font=("Arial", 12, "bold"),
+                                           command=self.auto_time_lyrics)
+        self.btn_auto_time.pack(padx=6, pady=3, fill="x")
+        ToolTip(self.btn_auto_time, "Re-times every word with the method chosen above.\n"
+                                    "Uses the words now in the notepad file. The old version is kept as a backup.")
 
         self._step_btn(body, "1. Separate Vocals", "separator.py",
                        "song_video.mp4 -> vocals.wav + accompaniment.wav (vocal-separate starts automatically)")
@@ -145,7 +161,7 @@ class CreatorPanel(ctk.CTkFrame):
         adv = ctk.CTkFrame(body, fg_color="transparent")
         adv.pack(fill="x", padx=6, pady=(0, 4))
         scripts = sorted(f for f in os.listdir(SCRIPTS_DIR)
-                         if f.endswith(".py") and f not in ("km_config.py",))
+                         if f.endswith(".py") and f not in HELPER_SCRIPTS)
         self.cbo_script = ctk.CTkComboBox(adv, values=scripts, font=("Arial", 11))
         self.cbo_script.set(scripts[0] if scripts else "")
         self.cbo_script.pack(side="left", fill="x", expand=True, padx=(0, 3))
@@ -193,6 +209,27 @@ class CreatorPanel(ctk.CTkFrame):
                 app.set_song_folder(target)
         self.after(0, do)
 
+    def _show_new_timing(self, folder):
+        """Loads freshly timed lyrics, without throwing away what the user is doing."""
+        def do():
+            if self.current_folder != folder:
+                return      # another song was opened meanwhile
+            app = self.winfo_toplevel()
+            editor = app.right_panel
+            lyrics = os.path.join(folder, "applet_lyrics.txt")
+            if editor.has_unsaved_notepad():
+                if os.path.exists(lyrics):
+                    shutil.copy2(lyrics, os.path.join(folder, "aligned_lyrics.txt"))
+                self._append_log("✋ You have unsaved notepad edits, so the new timing was not loaded.\n"
+                                 "   It is in aligned_lyrics.txt (Lyrics Sources tab).\n")
+            elif editor.player.is_playing():
+                editor.on_applet_lyrics_reloaded(lyrics)
+                editor._export_and_attach_subtitles()
+                app.lyrics_panel.refresh_sources()
+            else:
+                app.set_song_folder(folder)
+        self.after(0, do)
+
     def _require_folder(self):
         if not self.current_folder:
             messagebox.showwarning("Warning", "Please select a song folder first!")
@@ -215,25 +252,6 @@ class CreatorPanel(ctk.CTkFrame):
             done = None
         self.run_pipeline_step(script_name, args=args, completion_callback=done)
 
-    def run_chain(self, steps, on_done=None):
-        """steps: list of (script, args). Stops at the first failure."""
-        steps = list(steps)
-
-        def next_step(ok=True):
-            if not ok:
-                self.log_message("⛔ Stopped: previous step failed.\n")
-                if on_done:
-                    on_done(False)
-                return
-            if not steps:
-                if on_done:
-                    on_done(True)
-                return
-            script, args = steps.pop(0)
-            self.run_pipeline_step(script, args=args, completion_callback=next_step)
-
-        next_step(True)
-
     def open_current_folder(self):
         target = self.current_folder or INPUT_ROOT
         os.makedirs(target, exist_ok=True)
@@ -247,33 +265,6 @@ class CreatorPanel(ctk.CTkFrame):
     # ==========================================================
     # --- yt-dlp ---
     # ==========================================================
-    def _ytdlp_cmd(self):
-        """yt-dlp lives inside the project venv (python -m yt_dlp) so there is a
-        single copy to update. Falls back to tools\\yt-dlp.exe or PATH."""
-        if getattr(self, "_ytdlp_cached", None):
-            return list(self._ytdlp_cached)
-        self._ytdlp_cached = self._find_ytdlp()
-        return list(self._ytdlp_cached)
-
-    def _find_ytdlp(self):
-        py = self.runner.python_exe
-        if py == sys.executable:
-            has_module = importlib.util.find_spec("yt_dlp") is not None
-        else:
-            has_module = subprocess.run([py, "-c", "import yt_dlp"], capture_output=True).returncode == 0
-        if has_module:
-            return [py, "-m", "yt_dlp"]
-        exe = os.path.join(km_config.TOOLS_DIR, "yt-dlp.exe")
-        if os.path.exists(exe):
-            return [exe]
-        return [shutil.which("yt-dlp") or "yt-dlp"]
-
-    def _ytdlp_common_args(self):
-        args = ["--no-playlist"]
-        if os.path.isabs(km_config.FFMPEG):
-            args += ["--ffmpeg-location", os.path.dirname(km_config.FFMPEG)]
-        return args
-
     def update_ytdlp(self):
         self.btn_yt_update.configure(state="disabled", text="⏳ Updating yt-dlp...")
         cmd = [self.runner.python_exe, "-m", "pip", "install", "-U", "--pre", "yt-dlp[default,curl-cffi]"]
@@ -284,211 +275,58 @@ class CreatorPanel(ctk.CTkFrame):
                                       completion_callback=done)
 
     # ==========================================================
-    # --- YOUTUBE ONE-BUTTON AUTOMATION LOGIC ---
+    # --- SONG NAME / LINK -> TIMED LYRICS (get_song.py) ---
     # ==========================================================
     def start_youtube_pipeline(self, download_only=False):
-        url = self.ent_yt_url.get().strip()
-        if not url:
-            messagebox.showwarning("Missing URL", "Please enter a YouTube video URL first.")
+        query = self.ent_yt_url.get().strip()
+        if not query:
+            messagebox.showwarning("Nothing to find", "Enter 'Artist - Song' or a YouTube link first.")
             return
 
-        use_whisperx = self.var_use_whisperx.get()
-        auto_render = self.var_auto_finalize.get()
+        args = [query, "--method", TIMING_METHODS[self.cbo_method.get()]]
+        browser = self.cbo_browser.get().strip().lower()
+        if browser and browser != "none":
+            args += ["--cookies-from", browser]
+        if download_only:
+            args.append("--download-only")
+        elif self.var_auto_finalize.get():
+            args.append("--render")
+
+        song = {"folder": None}
+
+        def on_line(line):
+            # get_song.py prints this as soon as the first draft can be edited
+            if line.startswith("SONG_FOLDER="):
+                song["folder"] = line.split("=", 1)[1].strip()
+                self._refresh_ui(song["folder"])
+            else:
+                self.log_message(line)
+
+        def on_done(ok):
+            self._reset_yt_button()
+            if song["folder"] and not download_only:
+                self._show_new_timing(song["folder"])
 
         self.btn_yt_go.configure(state="disabled", text="⏳ Working...")
         self.btn_yt_dl.configure(state="disabled")
-        threading.Thread(target=self._youtube_worker,
-                         args=(url, use_whisperx, auto_render, download_only), daemon=True).start()
+        self.runner.run_script_async("get_song.py", args=args, log_callback=on_line, completion_callback=on_done)
 
-    def _run_ytdlp(self, args):
-        """Run yt-dlp, streaming output to the log. Returns (code, stdout_lines)."""
-        lines = []
-
-        def cb(line):
-            lines.append(line)
-            self.log_message(line)
-        code = self.runner.run_command(self._ytdlp_cmd() + args, log_callback=cb, cwd=km_config.PROJECT_ROOT)
-        return code, lines
-
-    def _youtube_worker(self, url, use_whisperx, auto_render, download_only):
-        try:
-            self.log_message(f"\n=== Starting YouTube {'Download' if download_only else 'Auto-Build'} ===\nURL: {url}\n")
-            self.log_message(f"🔧 Using yt-dlp: {' '.join(self._ytdlp_cmd())}\n")
-            if not shutil.which("deno"):
-                self.log_message("ℹ deno not found - YouTube may only offer low-quality formats. "
-                                 "Install it from 📦 Models & Tools.\n")
-
-            browser = self.cbo_browser.get().strip().lower()
-            cookie_args = ["--cookies-from-browser", browser] if browser and browser != "none" else []
-            common = self._ytdlp_common_args()
-
-            # 1. Title -> folder name
-            title_args = [*common, "--ignore-no-formats-error", "--print", "title", url]
-            res =subprocess.run(self._ytdlp_cmd() + cookie_args + title_args,
-                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-            if (res.returncode != 0 or not res.stdout.strip()) and cookie_args:
-                self.log_message(f"⚠ Cookie attempt ({browser}) failed; retrying without cookies...\n")
-                cookie_args = []
-                res = subprocess.run(self._ytdlp_cmd() + title_args, capture_output=True, text=True,
-                                     encoding="utf-8", errors="replace",
-                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-            if res.returncode != 0 or not res.stdout.strip():
-                self.log_message(f"❌ Failed to fetch video info:\n{res.stderr}\n"
-                                 "Tip: click '⟳ Update yt-dlp' and try again.\n")
-                return
-
-            raw_title = res.stdout.strip().splitlines()[0]
-            clean_title = re.sub(r'[\\/*?:"<>|]', "", raw_title).strip().rstrip(".")
-            song_folder = os.path.join(INPUT_ROOT, clean_title)
-            os.makedirs(song_folder, exist_ok=True)
-            self.log_message(f"📁 Song folder: {song_folder}\n")
-
-            # 2. Download video + English captions
-            video_out = os.path.join(song_folder, "song_video.mp4")
-            dl_args = [
-                *cookie_args, *common,
-                "-f", "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
-                "--merge-output-format", "mp4",
-                "--remux-video", "mp4",
-                "-o", os.path.join(song_folder, "song_video.%(ext)s"),
-                "--write-subs", "--write-auto-subs",
-                # explicit list: "en.*" also matches auto-translations (en-de...) -> HTTP 429 aborts
-                "--sub-langs", "en,en-orig,en-US,en-GB",
-                "--convert-subs", "srt",
-                "--ignore-errors",  # a failed caption download must not kill the video download
-                "--newline",
-                url,
-            ]
-            self.log_message("⬇ Downloading video & captions...\n")
-            self._run_ytdlp(dl_args)
-            if not os.path.exists(video_out):
-                self.log_message("❌ Video download failed (see log above).\n")
-                return
-            self.log_message("✔ Downloaded song_video.mp4\n")
-
-            # 3. Captions -> lyrics.txt + line_lyrics.txt
-            srt_files = glob.glob(os.path.join(song_folder, "*.srt"))
-            lyrics_txt_path = os.path.join(song_folder, "lyrics.txt")
-            if srt_files:
-                self.log_message(f"✔ Found subtitle file: {os.path.basename(srt_files[0])}\n")
-                FilledLyricsHandler._convert_srt_to_line_lyrics(srt_files[0], os.path.join(song_folder, "line_lyrics.txt"))
-                if not os.path.exists(lyrics_txt_path):
-                    self._extract_plain_text_from_srt(srt_files[0], lyrics_txt_path)
-            else:
-                self.log_message("⚠ No YouTube captions found.\n")
-
-            if download_only:
-                self.log_message("🎉 Download finished.\n")
-                self._refresh_ui(song_folder)
-                return
-
-            if not srt_files and not use_whisperx and not os.path.exists(lyrics_txt_path):
-                chosen_file = self._prompt_for_lyrics_file(clean_title)
-                if not chosen_file:
-                    self.log_message("❌ Cancelled: WhisperX is off and no lyrics file was provided.\n")
-                    return
-                if chosen_file.lower().endswith(".srt"):
-                    FilledLyricsHandler._convert_srt_to_line_lyrics(chosen_file, os.path.join(song_folder, "line_lyrics.txt"))
-                    self._extract_plain_text_from_srt(chosen_file, lyrics_txt_path)
-                else:
-                    shutil.copyfile(chosen_file, lyrics_txt_path)
-                self.log_message(f"✔ Loaded user lyrics: {os.path.basename(chosen_file)}\n")
-
-            # 4. Separation -> timing -> applet_lyrics.txt
-            self.after(0, lambda: self._run_automated_scripts(song_folder, use_whisperx, auto_render))
-            return  # button is reset when the chain finishes
-
-        except Exception as e:
-            self.log_message(f"❌ Pipeline Error: {e}\n")
-        self._reset_yt_button()
-
-    def _prompt_for_lyrics_file(self, song_title):
-        """Synchronously asks the user on the UI thread to select a lyrics file."""
-        result_holder = {"path": None}
-        event = threading.Event()
-
-        def ask():
-            messagebox.showinfo(
-                "Lyrics Required",
-                f"No captions were found on YouTube for:\n'{song_title}'\n\n"
-                "Since WhisperX is disabled, please select a downloaded lyrics file (.txt or .srt)."
-            )
-            path = filedialog.askopenfilename(
-                title=f"Select Lyrics for {song_title}",
-                filetypes=[("Lyrics / Subtitles", "*.txt *.srt"), ("All Files", "*.*")]
-            )
-            result_holder["path"] = path if path else None
-            event.set()
-
-        self.after(0, ask)
-        event.wait()
-        return result_holder["path"]
-
-    def _extract_plain_text_from_srt(self, srt_path, txt_out_path):
-        """Strips timestamps from an SRT file to produce a clean lyrics.txt for alignment."""
-        with open(srt_path, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-
-        clean_lines = []
-        for line in lines:
-            s = line.strip()
-            if not s or s.isdigit() or "-->" in s:
-                continue
-            s = re.sub(r"<[^>]+>", "", s)
-            s = re.sub(r"^[-\s♪]+|[♪\s]+$", "", s).strip()
-            if s and (not clean_lines or clean_lines[-1] != s):
-                clean_lines.append(s)
-
-        with open(txt_out_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(clean_lines) + "\n")
-
-    def _build_applet_lyrics(self, song_folder):
-        """Pick the best timing source available and write applet_lyrics.txt."""
-        candidates = ["aligned_lyrics.txt", "timestamped_lyrics.txt", "vocals.json", "line_lyrics.txt", "lyrics.txt"]
-        target = os.path.join(song_folder, "applet_lyrics.txt")
-        for name in candidates:
-            src = os.path.join(song_folder, name)
-            if os.path.exists(src):
-                if FilledLyricsHandler.convert_to_applet_lyrics(src, target):
-                    self.log_message(f"✔ applet_lyrics.txt built from {name}\n")
-                    return True
-        self.log_message("⚠ No lyrics source found to build applet_lyrics.txt\n")
-        return False
-
-    def _run_automated_scripts(self, song_folder, use_whisperx, auto_render):
-        has_lines = os.path.exists(os.path.join(song_folder, "line_lyrics.txt"))
-        has_lyrics = os.path.exists(os.path.join(song_folder, "lyrics.txt"))
-
-        steps = [("separator.py", [song_folder])]
-        if use_whisperx:
-            if has_lines:
-                # Captions give line timing; WhisperX fills in word timing inside each line
-                steps.append(("align_line_lyrics.py", [song_folder]))
-            else:
-                steps.append(("transcribe_lyrics.py", [song_folder]))
-                if has_lyrics:
-                    steps.append(("generate_timestamped_lyrics.py",
-                                  ["--mode", "align_json", "--folder", song_folder]))
-        else:
-            self.log_message("⏭ Skipping WhisperX (using captions / provided lyrics)...\n")
+    def auto_time_lyrics(self):
+        if not self._require_folder():
+            return
+        folder = self.current_folder
+        editor = self.winfo_toplevel().right_panel
+        if editor.has_unsaved_notepad():
+            editor.save_notepad_lyrics()    # time the words that are on screen
+        self.btn_auto_time.configure(state="disabled", text="⏳ Timing...")
 
         def on_done(ok):
-            self._build_applet_lyrics(song_folder)
-            self.log_message("\n🎉 Quick YouTube Build Complete!\n" if ok else "\n⚠ Build finished with errors.\n")
-            self._reset_yt_button()
+            self.after(0, lambda: self.btn_auto_time.configure(state="normal", text="⏱ Auto-time lyrics (this song)"))
+            if ok:
+                self._show_new_timing(folder)
 
-            def after_ui():
-                app = self.winfo_toplevel()
-                if hasattr(app, "set_song_folder"):
-                    app.set_song_folder(song_folder)
-                else:
-                    self.set_folder(song_folder)
-                if auto_render and ok:
-                    self.make_karaoke_video()
-            self.after(0, after_ui)
-
-        self.run_chain(steps, on_done=on_done)
+        self.run_pipeline_step("time_lyrics.py", args=[folder, "--method", TIMING_METHODS[self.cbo_method.get()]],
+                               completion_callback=on_done)
 
     def _reset_yt_button(self):
         def do():

@@ -31,6 +31,9 @@ VS_MODELS_URL = "https://github.com/jianchang512/vocal-separate/releases/downloa
 FFMPEG_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 DENO_URL = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
 
+TIMING_URL = "https://download.pytorch.org/torchaudio/models/wav2vec2_fairseq_large_lv60k_asr_ls960.pth"
+TIMING_CKPT = os.path.join(os.path.expanduser("~"), ".cache", "torch", "hub", "checkpoints",
+                           "wav2vec2_fairseq_large_lv60k_asr_ls960.pth")
 ALIGN_CKPT = os.path.join(os.path.expanduser("~"), ".cache", "torch", "hub", "checkpoints",
                           "wav2vec2_fairseq_base_ls960_asr_ls960.pth")
 
@@ -189,6 +192,17 @@ def get_deno():
     print("  installed tools\\deno.exe")
 
 
+def have_timing():
+    return os.path.exists(TIMING_CKPT)
+
+
+def get_timing():
+    if have_timing():
+        print("  already present")
+        return
+    download(TIMING_URL, TIMING_CKPT)
+
+
 def have_align():
     return os.path.exists(ALIGN_CKPT)
 
@@ -214,7 +228,9 @@ def get_ytdlp():
 
 # key: (label, size, required, have, get)
 ITEMS = {
-    "whisper": ("faster-whisper-large-v2 (WhisperX transcription model)", "~3.0 GB", True, have_whisper, get_whisper),
+    "timing": ("Word timing model for the 'Best' method (auto-downloads on first use otherwise)", "~1.3 GB", False,
+               have_timing, get_timing),
+    "whisper": ("faster-whisper-large-v2 (WhisperX; for its methods and songs without lyrics)", "~3.0 GB", True, have_whisper, get_whisper),
     "separate": ("vocal-separate v0.0.4 (vocal/instrumental splitter, includes ffmpeg)", "~0.8 GB download", True,
                  have_vocal_separate, get_vocal_separate),
     "stems": ("Extra Spleeter models 4stems/5stems (optional)", "~0.4 GB", False, have_vs_models, get_vs_models),

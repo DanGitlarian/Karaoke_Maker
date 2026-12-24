@@ -281,6 +281,7 @@ class EditorPanelLogic:
                 
                 self.txt_lyrics_editor.delete("1.0", "end")
                 self.txt_lyrics_editor.insert("1.0", content)
+                self._loaded_notepad = (self.current_folder, self.txt_lyrics_editor.get("1.0", "end-1c"))
                 
                 # Apply text highlights
                 self.highlight_newline_tags()
@@ -289,6 +290,11 @@ class EditorPanelLogic:
                 self.txt_lyrics_editor.yview_moveto(scroll_pos)
             except Exception as e:
                 print(f"Failed to load lyrics into notepad: {e}")
+
+    def has_unsaved_notepad(self):
+        """True if the notepad was typed in since this song's lyrics were loaded or saved."""
+        folder, text = getattr(self, "_loaded_notepad", (None, None))
+        return folder == self.current_folder and self.txt_lyrics_editor.get("1.0", "end-1c") != text
 
     def refresh_notepad(self):
         """Public helper to manually/programmatically refresh the notepad UI while keeping scroll position."""

@@ -1,6 +1,12 @@
 ***OPEN APPLET***
 start.bat   (first time: install.bat, then download_models.bat for the models)
 
+***FAST WAY***
+Creator tab: type "Artist - Song" or paste a YouTube link, press Download & Auto-Build.
+Gets the video + lyrics, separates vocals and times the words. Then fix what is off in the editor.
+Auto-time lyrics - redo the word timing for a song you already have (keeps a backup)
+Manual way below, if something is not found:
+
 ***MUSIC VIDEO***
 Download music video - ytdlp or [something like https://www.snapyt.app] - this step often gets patched
 
