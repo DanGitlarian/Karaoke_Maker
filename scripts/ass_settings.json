@@ -12,5 +12,6 @@
   "EventsFormat": "Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
   "SecondaryColorTag": "{\\1c&H00FFFF&}",
   "HoldTime": 0.1,
-  "LeadInTime": 2.5
+  "LeadInTime": 2.5,
+  "SmallVideoScale": 0.75
 }

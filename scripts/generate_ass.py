@@ -69,10 +69,12 @@ def write_ass_file(lines, output_path, config):
     lead_in = config.get("LeadInTime", 2.5)
 
     first_start = lines[0]['start']
-    if first_start > 0:
-        intro_cs = int(round(first_start * 100))
+    # Ends when the first line appears; if both are visible, the line gets pushed up the screen
+    intro_end = first_start - lead_in
+    if intro_end > 0:
+        intro_cs = int(round(intro_end * 100))
         intro_text = f"{{\\kf{intro_cs}}}~\\N{{\\r}}{sec_color}{lines[0]['text']}"
-        events.append(f"Dialogue: 0,{format_ass_time(0.0)},{format_ass_time(first_start)},Default,,0,0,40,,{intro_text}")
+        events.append(f"Dialogue: 0,{format_ass_time(0.0)},{format_ass_time(intro_end)},Default,,0,0,40,,{intro_text}")
 
     for i, current in enumerate(lines):
         appear_time = 0.0 if i == 0 and first_start == 0 else max(0, current['start'] - lead_in)

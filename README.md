@@ -70,6 +70,8 @@ start.bat
 | 🎞 Lyric Check Video | `make_karaoke_videos.py` | video + subtitles, original audio |
 | 🎬 Make Karaoke Video | `finalize_karaoke.py` | video + `accompaniment.wav` + lyrics → `karaoke_video.mp4` |
 
+**Small video** (checkbox above the preview) shrinks the video and moves it to the top, so the lyrics sit in a black band instead of on top of text that is already in the video. It is saved per song and used by both video buttons. Change the size with `SmallVideoScale` in `scripts\ass_settings.json`.
+
 Then in **Lyrics Sources** pick the best source → *Create main lyrics file* (`applet_lyrics.txt`), and fine-tune in the editor on the right. See `readme.txt` for the editor controls and `applet\readme.txt` for the architecture. Every other script in `scripts\` can be run from the *Other scripts* dropdown.
 
 ---

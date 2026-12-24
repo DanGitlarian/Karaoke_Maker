@@ -63,6 +63,16 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
         self.cbo_speed.set("1.0x")
         self.cbo_speed.pack(side="left", padx=2)
 
+        # Small video: shrink the picture to the top, lyrics go in the black band below
+        self.var_small_video = tk.BooleanVar(value=False)
+        self.chk_small_video = ctk.CTkCheckBox(
+            self.header_frame, text="Small video", variable=self.var_small_video,
+            width=90, checkbox_width=18, checkbox_height=18, command=self.toggle_small_video
+        )
+        self.chk_small_video.pack(side="left", padx=(10, 2))
+        ToolTip(self.chk_small_video, "Shrinks the video and moves it to the top, so lyrics don't cover text in the video.\n"
+                                      "Saved per song. Also used when you render.")
+
         # PanedWindow layout container
         self.paned_window = tk.PanedWindow(self, orient=tk.VERTICAL, bg="#1e1e1e", sashwidth=4)
         self.paned_window.pack(fill="both", expand=True, padx=6, pady=4)
@@ -139,12 +149,9 @@ class EditorPanel(ctk.CTkFrame, EditorPanelLogic):
         self.video_canvas.pack(fill="both", expand=True)
 
         # --- VLC Player Instance ---
-        self.vlc_instance = vlc.Instance("--quiet", "--no-video-title-show", "--vout=direct2d")
-        self.player = self.vlc_instance.media_player_new()
         self.video_canvas.update_idletasks()
-        
-        if sys.platform.startswith("win"):
-            self.player.set_hwnd(self.video_canvas.winfo_id())
+        self.player_padding = None
+        self._create_player()
 
         # --- Transport Deck ---
         self.transport_bar = ctk.CTkFrame(self)

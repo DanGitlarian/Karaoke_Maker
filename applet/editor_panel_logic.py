@@ -1,6 +1,7 @@
 import os
 import re
 import generate_ass
+import video_layout
 import vlc
 
 
@@ -347,9 +348,10 @@ class EditorPanelLogic:
         elif media_key == "lyric":
             target_path = os.path.join(self.current_folder, f"{folder_name}_lyric_video.mp4")
         elif media_key == "karaoke":
-            target_path = os.path.join(self.current_folder, f"{folder_name}_karaoke.mp4")
+            target_path = self._karaoke_path()
 
         if os.path.exists(target_path):
+            self.active_media_type = media_key
             self.load_media(target_path, is_audio_only=(media_key == "vocals.wav"))
     def _should_auto_balance(self, words, line_end_val):
         """
@@ -519,6 +521,7 @@ class EditorPanelLogic:
             self.parsed_lines = FilledLyricsHandler.parse_filled_lyrics(lyrics_file)
             self._populate_lines_combo()
 
+        self.var_small_video.set(video_layout.is_small(folder_path))
         self.load_notepad_lyrics()
         self._check_media_availability_and_load_default()
 
@@ -542,7 +545,7 @@ class EditorPanelLogic:
         paths = {
             "song": os.path.join(self.current_folder, "song_video.mp4"),
             "lyric": os.path.join(self.current_folder, f"{folder_name}_lyric_video.mp4"),
-            "karaoke": os.path.join(self.current_folder, f"{folder_name}_karaoke.mp4"),
+            "karaoke": self._karaoke_path(),
             "vocals": os.path.join(self.current_folder, "vocals.wav")
         }
 
@@ -582,7 +585,8 @@ class EditorPanelLogic:
         ass_path = os.path.join(self.current_folder, "preview_lyrics.ass")
         generate_ass.build_ass_from_editor(self.parsed_lines, ass_path)
 
-        if not os.path.exists(ass_path):
+        # Rendered videos already have the lyrics burned in
+        if not os.path.exists(ass_path) or self.active_media_type in ("lyric", "karaoke"):
             return
 
         formatted_ass_path = ass_path.replace("\\", "/")
@@ -594,9 +598,71 @@ class EditorPanelLogic:
         if spu_count > 0:
             self.player.video_set_spu(1)
 
+    def _karaoke_path(self):
+        """finalize_karaoke.py writes karaoke_video.mp4; older songs used <name>_karaoke.mp4."""
+        path = os.path.join(self.current_folder, "karaoke_video.mp4")
+        if os.path.exists(path):
+            return path
+        name = os.path.basename(self.current_folder.rstrip(os.sep))
+        return os.path.join(self.current_folder, f"{name}_karaoke.mp4")
+
+    def _create_player(self, padding=None):
+        """(Re)creates the VLC player. padding = (side, bottom) black pixels, or None.
+        VLC only honours the padding filter when the whole instance is created with it."""
+        args = ["--quiet", "--no-video-title-show", "--vout=direct2d"]
+        if padding:
+            side, bottom = padding
+            args += ["--avcodec-hw=none", "--video-filter=croppadd",
+                     f"--croppadd-paddleft={side}", f"--croppadd-paddright={side}",
+                     f"--croppadd-paddbottom={bottom}"]
+
+        old_player, old_instance = getattr(self, "player", None), getattr(self, "vlc_instance", None)
+        if old_player:
+            old_player.stop()
+            old_player.release()
+            old_instance.release()
+
+        self.vlc_instance = vlc.Instance(*args)
+        self.player = self.vlc_instance.media_player_new()
+        self.player_padding = padding
+        if old_player:
+            self.player.audio_set_volume(int(self.slider_vol.get()))
+            self.player.set_rate(float(self.cbo_speed.get().replace("x", "")))
+
+    def toggle_small_video(self):
+        """Saves the layout for this song and reloads the preview at the same position."""
+        if not self.current_folder:
+            return
+        video_layout.set_small(self.current_folder, self.var_small_video.get())
+        if not self.active_media_type.startswith("song_video"):
+            return  # rendered videos and audio look the same either way
+
+        pending = getattr(self, "_layout_restore", None)
+        if pending:  # toggled again mid-reload: keep the state from before the first toggle
+            self.after_cancel(pending[0])
+            position, was_playing = pending[1:]
+        else:
+            position, was_playing = self.player.get_time(), self.player.is_playing()
+        self.play_specific_media(self.active_media_type)
+
+        def restore():
+            self._layout_restore = None
+            if position > 0:
+                self.player.set_time(position)
+            if was_playing:
+                self.player.play()
+                self.btn_play.configure(text="⏸ Pause")
+        self._layout_restore = (self.after(400, restore), position, was_playing)
+
     def load_media(self, file_path, is_audio_only=False):
         import sys
         self.player.stop()
+
+        padding = None
+        if self.active_media_type.startswith("song_video") and self.var_small_video.get():
+            padding = video_layout.preview_padding(file_path)
+        if padding != self.player_padding:
+            self._create_player(padding)
 
         if is_audio_only:
             media = self.vlc_instance.media_new(file_path, ":audio-visual=visual", ":effect-list=spectrum")

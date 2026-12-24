@@ -32,6 +32,7 @@ Video with subtitles
 Play/Pause
 !Repeat checkmark - does repetition on song/ line / word 
 Volume
+Small video (top) - shrinks the video to the top so lyrics are separate from text in the video. Saved per song, also used when rendering.
 
 **Section 1 - Line Editing**
 Start line, end line - set Playhead at the start / end of line respectively. (Doesn't play well with STT)
