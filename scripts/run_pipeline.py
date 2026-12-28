@@ -71,6 +71,10 @@ def is_done(folder, step, method="best"):
         return has("vocals.wav") and has("accompaniment.wav")
     if step == "lyrics":
         return bool(time_lyrics.find_sources(folder))
+    if step == "time" and method == "srt" and has("applet_lyrics.txt"):
+        # nothing to gain from spreading words evenly once all of them have a time
+        rows = find_singers.read_rows(lyrics_path(folder))
+        return bool(rows) and all(None not in w for _, r in rows for w in r)
     if step == "time":
         timed = lyric_style.read_json(os.path.join(folder, lyric_style.LAYOUT_FILE)).get("timed")
         return bool(timed) and timed == {"method": method, "words": words_id(folder)}
@@ -108,8 +112,9 @@ def find_lyrics(folder):
     audio = time_lyrics.load_vocals(folder)
     sources = ls.lrclib(artist, song, len(audio) / time_lyrics.la.SAMPLE_RATE if audio is not None else None)
     if not sources:
-        raise NotFound("No lyrics found online. Put an .srt or lyrics.txt in the folder; "
-                       "otherwise WhisperX writes the words itself.")
+        raise NotFound("No lyrics found online. " + (
+            "Put an .srt or lyrics.txt in the folder; otherwise WhisperX writes the words itself."
+            if time_lyrics.HAS_WHISPERX else "Put an .srt in the folder."))
     print(f"📝 {sources[0][0]}: {len(sources[0][1])} lines")
     from get_song import save_sources
     save_sources(folder, sources)
@@ -186,7 +191,7 @@ def main():
     ap.add_argument("folder", nargs="*")
     ap.add_argument("--all", action="store_true", help="every song in Songs/input")
     ap.add_argument("--steps", default=",".join(DEFAULT_STEPS), help="from: " + ",".join(STEPS))
-    ap.add_argument("--method", choices=time_lyrics.METHODS, default="best")
+    ap.add_argument("--method", choices=time_lyrics.METHODS, default=time_lyrics.DEFAULT_METHOD)
     ap.add_argument("--redo", action="store_true", help="also repeat finished steps")
     ap.add_argument("--stop-file", help="stops before the next step once this file exists")
     args = ap.parse_args()

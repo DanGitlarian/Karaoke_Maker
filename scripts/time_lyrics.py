@@ -22,8 +22,11 @@ import numpy as np
 
 import lyric_aligner as la
 import lyric_sources as ls
+from km_config import HAS_ALIGNER, HAS_WHISPERX
 
 METHODS = ["best", "srt", "srt+whisperx", "whisperx+interp", "whisperx"]
+AVAILABLE = [m for m in METHODS if m == "srt" or (HAS_ALIGNER if m == "best" else HAS_WHISPERX)]
+DEFAULT_METHOD = AVAILABLE[0]
 LINE_FILES = ["line_lyrics.txt", "timestamped_lyrics.txt", "lyrics.txt"]
 
 
@@ -153,9 +156,21 @@ def fill_song(lines, times, duration):
 # ---------------------------------------------------------------- methods
 def method_srt(lines):
     if not has_times(lines):
-        raise RuntimeError("These lyrics have no line times. Use the 'best' method.")
+        raise RuntimeError("These lyrics have no line times. Put an .srt in the folder"
+                           + (", or use the 'best' method." if HAS_ALIGNER else "."))
     return to_rows(lines, [la.interpolate(l["words"], [None] * len(l["words"]), (l["start"], l["end"]))
                            if l["start"] is not None else [(None, None)] * len(l["words"]) for l in lines])
+
+
+def keep_timed(folder, lines, rows):
+    """Lines of applet_lyrics.txt with a time for every word stay: spreading them evenly would only be worse."""
+    from find_singers import read_rows
+    done = {(tuple(w[0] for w in r), r[0][1]): [tuple(w) for w in r]
+            for _, r in read_rows(os.path.join(folder, "applet_lyrics.txt")) if all(None not in w for w in r)}
+    kept = [done.get((tuple(l["words"]), l["start"])) for l in lines]
+    if any(kept):
+        print(f"✔ {sum(map(bool, kept))} of {len(lines)} lines already had a time for every word, keeping those")
+    return [k or r for k, r in zip(kept, rows)]
 
 
 def overlapping(lines):
@@ -277,6 +292,8 @@ def group_words(words, max_words=8, max_gap=0.8):
 def run(folder, method="best", sources=None, keep_edits=None):
     """keep_edits: text of applet_lyrics.txt we are allowed to replace; if it changed, don't."""
     t0 = time.time()
+    if method not in AVAILABLE:
+        raise RuntimeError(f"The '{method}' timing needs the full install. Run install.bat and choose Full.")
     target = os.path.join(folder, "applet_lyrics.txt")
     sources = sources if sources is not None else find_sources(folder)
     audio = None if method == "srt" else load_vocals(folder)
@@ -296,6 +313,8 @@ def run(folder, method="best", sources=None, keep_edits=None):
     print(f"⏱ Timing words, method: {method}")
     if method == "srt":
         lines, rows = sources[0][1], method_srt(sources[0][1])
+        if sources[0][0] == "applet_lyrics.txt":
+            rows = keep_timed(folder, lines, rows)
     elif method == "best":
         lines, rows = method_best(sources, audio)
     elif method == "whisperx":
@@ -340,7 +359,7 @@ def run(folder, method="best", sources=None, keep_edits=None):
 def main():
     ap = argparse.ArgumentParser(description="Word timing for one song folder")
     ap.add_argument("folder")
-    ap.add_argument("--method", choices=METHODS, default="best")
+    ap.add_argument("--method", choices=METHODS, default=DEFAULT_METHOD)
     ap.add_argument("--source", help="lyrics file to use instead of searching the folder")
     args = ap.parse_args()
     try:

@@ -12,6 +12,7 @@ from ui_components import ToolTip
 import km_config
 import lyric_style
 import run_pipeline
+import video_quality
 
 INPUT_ROOT = km_config.SONGS_INPUT
 
@@ -23,13 +24,15 @@ TIMING_METHODS = {
     "WhisperX + interpolation": "whisperx+interp",
     "WhisperX only": "whisperx",
 }
+TIMING_METHODS = {k: v for k, v in TIMING_METHODS.items() if v in run_pipeline.time_lyrics.AVAILABLE}
 
 # Imported by other scripts, or need arguments the "Other scripts" list can't give
 HELPER_SCRIPTS = ("km_config.py", "video_layout.py", "singers.py", "lyric_style.py", "lyric_sources.py", "lyric_aligner.py",
-                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py", "cut_start.py", "run_pipeline.py")
+                  "whisperx_timing.py", "time_lyrics.py", "get_song.py", "find_singers.py", "cut_start.py", "run_pipeline.py",
+                  "video_quality.py")
 
 # Which pipeline steps are ticked. Only on this computer (git-ignored).
-SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pipeline_settings.json")
+SETTINGS_PATH = km_config.SETTINGS_FILE
 STEP_TIPS = {
     "separate": "song_video.mp4 -> vocals.wav + accompaniment.wav",
     "lyrics": "Looks online for lyrics, only if this folder has none.",
@@ -76,7 +79,11 @@ class CreatorPanel(ctk.CTkFrame):
         ToolTip(self.cbo_method, "How words are timed. Words within 0.3 s of a human, on 10 test songs:\n"
                                  "Best 93%, SRT + WhisperX 69%, WhisperX + interpolation 63%,\n"
                                  "SRT + interpolation 49% (instant).\n"
-                                 "WhisperX only writes its own words: for songs without lyrics.")
+                                 "WhisperX only writes its own words: for songs without lyrics."
+                                 if km_config.HAS_ALIGNER else
+                                 "Spreads the words evenly over each line. This is the light install:\n"
+                                 "for more exact timing, run install.bat again and choose Full.\n"
+                                 "Songs timed on another PC keep their timing.")
 
         self.var_auto_finalize = ctk.BooleanVar(value=False)
         self.chk_auto_finalize = ctk.CTkCheckBox(self.yt_opts_frame, text="Render",
@@ -148,6 +155,17 @@ class CreatorPanel(ctk.CTkFrame):
         ToolTip(self.btn_stop_steps, "Stops after the step that is running now")
         self.cbo_method.configure(command=lambda _: self.refresh_marks())
 
+        quality_row = ctk.CTkFrame(body, fg_color="transparent")
+        quality_row.pack(fill="x", padx=6, pady=3)
+        ctk.CTkLabel(quality_row, text="Video:", font=("Arial", 11)).pack(side="left", padx=(0, 5))
+        self.quality_names = {q[0]: key for key, q in video_quality.QUALITIES.items()}
+        self.cbo_quality = ctk.CTkComboBox(quality_row, values=list(self.quality_names), state="readonly",
+                                           font=("Arial", 11), command=lambda _: self._save_steps())
+        self.cbo_quality.set(video_quality.QUALITIES[video_quality.current()][0])
+        self.cbo_quality.pack(side="left", fill="x", expand=True)
+        ToolTip(self.cbo_quality, "How new videos are made. Fast looks nearly the same as Best.\n"
+                                  "Weak PC makes a smaller picture. The preview above the lyrics needs no video.")
+
         # The separate WhisperX steps from before "Time every word" did it all
         self.btn_manual = ctk.CTkButton(body, text="▸ Older steps, by hand", anchor="w", height=22, fg_color="transparent",
                                         hover_color="#444", font=("Arial", 11), command=self._toggle_manual)
@@ -155,13 +173,14 @@ class CreatorPanel(ctk.CTkFrame):
         self.manual_frame = ctk.CTkFrame(body, fg_color="transparent")
         self._step_btn(self.manual_frame, "Fetch Lyrics (Genius)", "lyric_fetcher.py",
                        "Folder must be named 'Artist - Title'. Writes lyrics.txt. Needs GENIUS_API_TOKEN in secrets.env")
-        self._step_btn(self.manual_frame, "Transcribe (WhisperX)", "transcribe_lyrics.py",
-                       "vocals.wav (+ lyrics.txt if present) -> vocals.json with word timings")
-        self._step_btn(self.manual_frame, "Align lyrics.txt to WhisperX", "generate_timestamped_lyrics.py",
-                       "vocals.json + lyrics.txt -> timestamped_lyrics.txt", folder_flag="--folder",
-                       extra_args=["--mode", "align_json"])
-        self._step_btn(self.manual_frame, "Align Line Lyrics (SRT lines)", "align_line_lyrics.py",
-                       "line_lyrics.txt + vocals.wav -> aligned_lyrics.txt (word timing inside each SRT line)")
+        if km_config.HAS_WHISPERX:
+            self._step_btn(self.manual_frame, "Transcribe (WhisperX)", "transcribe_lyrics.py",
+                           "vocals.wav (+ lyrics.txt if present) -> vocals.json with word timings")
+            self._step_btn(self.manual_frame, "Align lyrics.txt to WhisperX", "generate_timestamped_lyrics.py",
+                           "vocals.json + lyrics.txt -> timestamped_lyrics.txt", folder_flag="--folder",
+                           extra_args=["--mode", "align_json"])
+            self._step_btn(self.manual_frame, "Align Line Lyrics (SRT lines)", "align_line_lyrics.py",
+                           "line_lyrics.txt + vocals.wav -> aligned_lyrics.txt (word timing inside each SRT line)")
 
         # ==========================================
         # --- One-time fixes ---
@@ -348,7 +367,8 @@ class CreatorPanel(ctk.CTkFrame):
     def _save_steps(self):
         lyric_style.write_json(SETTINGS_PATH, {"steps": [s for s, v in self.step_vars.items() if v.get()],
                                                "skip_done": self.var_skip_done.get(),
-                                               "console_height": self.console_big})
+                                               "console_height": self.console_big,
+                                               "quality": self.quality_names[self.cbo_quality.get()]})
 
     def _mark(self, step, state):
         self.last_state[self.current_folder, step] = state

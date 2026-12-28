@@ -2,6 +2,7 @@ from km_config import FFMPEG, SONGS_INPUT
 import os
 import subprocess
 import video_layout
+import video_quality
 from finalize_karaoke import ensure_preview_ass
 
 # === CONFIG ===
@@ -23,16 +24,14 @@ def burn_karaoke_video(video_path, ass_path, out_path):
     # vf_filter changes: 
     # 1. format=yuv420p ensures compatibility with all players
     # 2. setpts=PTS-STARTPTS fixes the 'starting halfway' sync issue
-    vf_filter = f"setpts=PTS-STARTPTS,{layout}ass='{ass_path}',format=yuv420p"
+    vf_filter = f"setpts=PTS-STARTPTS,{layout}{video_quality.scale_filter()}ass='{ass_path}',format=yuv420p"
 
     cmd = [
         FFMPEG_PATH, "-y",
         "-i", video_path,
         "-vf", vf_filter,
         "-c:a", "copy",
-        "-c:v", "libx264",    # Back to CPU for maximum stability
-        "-preset", "medium",  # Slower but much more accurate
-        "-crf", "20",         # Constant quality
+        *video_quality.encoder(),
         "-movflags", "+faststart", # Fixes playback issues in many players
         out_path
     ]

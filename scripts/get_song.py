@@ -198,6 +198,9 @@ def get_song(query, method="best", browser=None, download_only=False):
             time_lyrics.run(folder, "srt", [timed])
             with open(target, encoding="utf-8") as f:
                 draft = f.read()
+    if method == "srt" and draft is None and not existing:
+        print("⚠ No lyrics with line times were found. Put an .srt in the song folder, then run "
+              "'Time every word' in the Pipeline.")
     if draft is not None and (download_only or method == "srt"):
         tag_singers(search, target)     # otherwise at the end, after the real timing
     print(f"SONG_FOLDER={folder}")       # the applet opens the song when it sees this
@@ -220,7 +223,7 @@ def get_song(query, method="best", browser=None, download_only=False):
 def main():
     ap = argparse.ArgumentParser(description="Song name or link -> song folder with timed lyrics")
     ap.add_argument("query", help="YouTube link, or 'Artist - Song'")
-    ap.add_argument("--method", choices=time_lyrics.METHODS, default="best")
+    ap.add_argument("--method", choices=time_lyrics.METHODS, default=time_lyrics.DEFAULT_METHOD)
     ap.add_argument("--cookies-from", help="browser to borrow cookies from, if YouTube asks for a login")
     ap.add_argument("--download-only", action="store_true")
     ap.add_argument("--render", action="store_true", help="also make karaoke_video.mp4")

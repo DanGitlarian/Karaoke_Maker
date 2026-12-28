@@ -14,7 +14,7 @@ Windows only for now (the launchers are `.bat` files and vocal-separate is a Win
 
 ## Install
 
-You need **Python 3.11**, **VLC media player (64-bit)** and ideally an **NVIDIA GPU** (CPU works, slowly).
+You need **Python 3.11** and **VLC media player (64-bit)**.
 
 ```bat
 git clone https://github.com/DanGitlarian/Karaoke_Maker.git
@@ -22,7 +22,21 @@ cd Karaoke_Maker
 install.bat
 ```
 
-`install.bat` creates `venv_whisperx`, installs the pinned packages from `requirements-lock.txt` (CUDA 12.4 build of torch), installs yt-dlp, then opens the downloader.
+`install.bat` asks which install you want, then opens the downloader for models and tools:
+
+| | Full | Light (weak PCs) |
+|---|---|---|
+| Packages | about 2.5 GB (CUDA 12.4 build of torch) | under 200 MB |
+| Graphics card | NVIDIA recommended; without one it works, slowly | not needed |
+| Word timing | all methods, **Best** by default | words spread evenly over each line (SRT + interpolation) |
+| Songs without line-timed lyrics online | WhisperX can write the words | need an `.srt` file in the song folder |
+| Videos | **Best** quality by default | **Weak PC** by default |
+
+Everything else is the same. Run `install.bat` again and choose Full to upgrade. `install.bat light` or `install.bat full` skips the question.
+
+**Sharing the work:** time a song on a strong PC and copy its folder to `Songs\input` on the weak one. Light keeps the exact timing, and only re-times a line if you change its words.
+
+**Updating an old copy:** download the new version into a *new* folder and run `install.bat` there. Then copy over `Songs\input` and, if you have them, `vocal-separate-v0.0.4`, `models` and `secrets.env`. Don't copy `venv_whisperx`: it may not work in another folder.
 
 ### Models & tools (downloaded separately)
 
@@ -34,11 +48,11 @@ download_models.bat
 
 | Key | What | Size | Needed? |
 |-----|------|------|---------|
-| `timing` | Word timing model for the **Best** method | ~1.3 GB | recommended (auto on first use) |
-| `whisper` | faster-whisper-large-v2 → `models\` | ~3 GB | yes |
+| `timing` | Word timing model for the **Best** method | ~1.3 GB | recommended (auto on first use), Full only |
+| `whisper` | faster-whisper-large-v2 → `models\` | ~3 GB | only for the WhisperX methods and songs without lyrics, Full only |
 | `separate` | vocal-separate v0.0.4 (+ ffmpeg, 2-stem model) | ~0.8 GB | yes |
 | `stems` | Spleeter 4/5-stem models | ~0.4 GB | optional |
-| `align` | WhisperX English alignment model | ~360 MB | optional (auto on first use) |
+| `align` | WhisperX English alignment model | ~360 MB | optional (auto on first use), Full only |
 | `ffmpeg` | ffmpeg only → `tools\` | ~100 MB | only if you skip `separate` |
 | `deno` | JS runtime yt-dlp needs for full YouTube quality → `tools\` | ~45 MB | recommended |
 | `ytdlp` | install / update yt-dlp in the venv | small | — |
@@ -53,9 +67,7 @@ Copy `secrets.env.example` to `secrets.env` and add a [Genius API token](https:/
 
 ## Use
 
-```bat
-start.bat
-```
+Double-click **`Karaoke_Maker.exe`**. It is only a small starter, so it has to stay in this folder; make a shortcut to it for the desktop. `start.bat` does the same with a console window, which helps if something goes wrong. The source is in `launcher\`; `launcher\build.bat` rebuilds it.
 
 **Fast path:** type `Artist - Song` or paste a YouTube link → **🚀 Download & Auto-Build**. One run finds the song, downloads `song_video.mp4` and lyrics into `Songs\input\<Artist - Song>\`, and opens a first draft in the editor within seconds. It then separates the vocals and times every word. If you edit the draft meanwhile, your version is kept and the new timing goes to `aligned_lyrics.txt`. Tick **Render** to also produce `karaoke_video.mp4`.
 
@@ -74,7 +86,19 @@ Same thing from a terminal: `venv_whisperx\Scripts\python scripts\get_song.py "A
 
 A ✔ marks what the song already has. **Skip finished steps** leaves those alone; untick it to do them again. Correcting a word makes step 3 unfinished again. Click a step's name to run just that one. **All songs** does the same for every song in `Songs\input`, and **Stop** ends after the current step. Your ticks are remembered. From a terminal: `venv_whisperx\Scripts\python scripts\run_pipeline.py "<song folder>" --steps time,karaoke`.
 
-Step 3 uses the timing method chosen in the Quick Karaoke box. Words within 0.3 s of a human, measured on 2,805 words in 10 songs from [JamendoLyrics](https://github.com/f90/jamendolyrics), with line times that are about 0.25 s off:
+Step 3 uses the timing method chosen in the Quick Karaoke box.
+
+**Video** (under the steps) sets how videos are made. Measured on 4 processor threads:
+
+| Choice | Size | Speed |
+|---|---|---|
+| Best | as the original | 1x |
+| Fast | as the original | about 2x faster, looks nearly the same |
+| Weak PC | at most 1280x720 | about 4x faster |
+
+The preview in the applet already shows the lyrics on the video, so you only need to make a video at the end.
+
+**Timing methods.** Words within 0.3 s of a human, measured on 2,805 words in 10 songs from [JamendoLyrics](https://github.com/f90/jamendolyrics), with line times that are about 0.25 s off:
 
 | Method | Within 0.3 s | More than 1 s off |
 | --- | --- | --- |
@@ -128,7 +152,9 @@ Then in **Lyrics Sources** pick the best source → *Create main lyrics file* (`
 ## Layout
 
 ```
-applet\          GUI (start with start.bat)
+Karaoke_Maker.exe  starts the applet
+launcher\        source and icon of Karaoke_Maker.exe
+applet\          GUI
 scripts\         pipeline scripts; km_config.py holds all paths
 Songs\input\     one folder per song                      (git-ignored)
 models\          faster-whisper model                     (git-ignored, download)

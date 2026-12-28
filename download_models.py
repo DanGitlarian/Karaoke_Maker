@@ -227,10 +227,17 @@ def get_ytdlp():
 
 
 # key: (label, size, required, have, get)
+FULL_ONLY = ("timing", "whisper", "align")     # useless without torch, see install.bat
+
+
+def is_light():
+    return os.path.exists(VENV_PY) and not os.path.isdir(os.path.join(ROOT, "venv_whisperx", "Lib", "site-packages", "torch"))
+
+
 ITEMS = {
     "timing": ("Word timing model for the 'Best' method (auto-downloads on first use otherwise)", "~1.3 GB", False,
                have_timing, get_timing),
-    "whisper": ("faster-whisper-large-v2 (WhisperX; for its methods and songs without lyrics)", "~3.0 GB", True, have_whisper, get_whisper),
+    "whisper": ("faster-whisper-large-v2 (WhisperX; for its methods and songs without lyrics)", "~3.0 GB", False, have_whisper, get_whisper),
     "separate": ("vocal-separate v0.0.4 (vocal/instrumental splitter, includes ffmpeg)", "~0.8 GB download", True,
                  have_vocal_separate, get_vocal_separate),
     "stems": ("Extra Spleeter models 4stems/5stems (optional)", "~0.4 GB", False, have_vs_models, get_vs_models),
@@ -270,7 +277,7 @@ def install(key):
 def menu():
     while True:
         print("\nKaraoke Maker - models & tools   ([x] installed, [!] required & missing)\n")
-        keys = list(ITEMS)
+        keys = [k for k in ITEMS if not (is_light() and k in FULL_ONLY)]
         for i, k in enumerate(keys, 1):
             print(f" {i}. " + status_line(k)[1])
         print("\nEnter a number (or several, e.g. 1 2), 'r' for all required, or 'q' to quit.")

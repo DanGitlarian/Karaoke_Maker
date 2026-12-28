@@ -7,7 +7,23 @@ echo ============================================
 echo   Karaoke Maker - one-time installation
 echo ============================================
 echo.
-echo Needs: Python 3.11 (python.org), VLC media player (64-bit), NVIDIA GPU recommended.
+echo Needs: Python 3.11 (python.org) and VLC media player (64-bit).
+echo.
+
+rem install.bat full / install.bat light skips the question
+set "KIND=%~1"
+if /i "%KIND%"=="full" goto :chosen
+if /i "%KIND%"=="light" goto :chosen
+echo  1. Full  - exact word timing. About 2.5 GB of packages, NVIDIA graphics card recommended.
+echo  2. Light - for weak PCs. Small download, no WhisperX, rougher word timing.
+echo.
+set "ANSWER="
+set /p "ANSWER=Type 1 or 2 and press Enter [1]: "
+set "KIND=full"
+if "%ANSWER%"=="2" set "KIND=light"
+:chosen
+echo.
+echo Chosen: %KIND%
 echo.
 
 if exist "venv_whisperx\Scripts\python.exe" (
@@ -40,8 +56,13 @@ set "VPY=%~dp0venv_whisperx\Scripts\python.exe"
 "%VPY%" -m pip install --upgrade pip setuptools wheel
 
 echo.
-echo Installing pinned packages (torch CUDA build is ~2.5 GB, be patient)...
-"%VPY%" -m pip install --no-deps -r requirements-lock.txt
+if /i "%KIND%"=="light" (
+    echo Installing the light packages...
+    "%VPY%" -m pip install -r requirements-light.txt
+) else (
+    echo Installing pinned packages, about 2.5 GB, be patient...
+    "%VPY%" -m pip install --no-deps -r requirements-lock.txt
+)
 if errorlevel 1 (
     echo [ERROR] Package install failed. See messages above.
     pause
@@ -62,5 +83,5 @@ echo ============================================
 "%VPY%" download_models.py
 
 echo.
-echo ALL DONE - start the app with start.bat
+echo ALL DONE - start the app with Karaoke_Maker.exe
 pause

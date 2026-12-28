@@ -1,5 +1,6 @@
 ***OPEN APPLET***
-start.bat   (first time: install.bat, then download_models.bat for the models)
+Karaoke_Maker.exe   (first time: install.bat - choose Light on a weak PC)
+start.bat does the same, with a console window that shows errors
 
 ***FAST WAY***
 Creator tab: type "Artist - Song" or paste a YouTube link, press Download & Auto-Build.

@@ -4,6 +4,7 @@ import sys
 import argparse
 import subprocess
 import video_layout
+import video_quality
 
 # === CONFIG ===
 ROOT_DIR = SONGS_INPUT
@@ -20,7 +21,7 @@ def burn_karaoke_video(video_path, audio_path, ass_path, out_path):
     if ass_path[1:3] == ":/":
         ass_path = ass_path[0] + "\\:" + ass_path[2:]
 
-    vf_filter = f"setpts=PTS-STARTPTS,{layout}ass='{ass_path}',format=yuv420p"
+    vf_filter = f"setpts=PTS-STARTPTS,{layout}{video_quality.scale_filter()}ass='{ass_path}',format=yuv420p"
 
     cmd = [
         FFMPEG_PATH, "-y",
@@ -29,9 +30,7 @@ def burn_karaoke_video(video_path, audio_path, ass_path, out_path):
         "-vf", vf_filter,
         "-map", "0:v:0",
         "-map", "1:a:0",
-        "-c:v", "libx264",
-        "-preset", "medium",
-        "-crf", "20",
+        *video_quality.encoder(),
         "-c:a", "aac",
         "-b:a", "192k",
         "-shortest",

@@ -5,6 +5,7 @@ Every script and the applet import from here instead of hard-coding
 C:\\Programs\\Karaoke_Maker, so the project works from any folder
 (e.g. a fresh `git clone`).
 """
+import importlib.util
 import os
 import shutil
 import sys
@@ -25,6 +26,13 @@ VOCAL_SEPARATE_DIR = os.path.join(PROJECT_ROOT, "vocal-separate-v0.0.4")
 VOCAL_SEPARATE_EXE = os.path.join(VOCAL_SEPARATE_DIR, "start.exe")
 VOCAL_SEPARATE_URL = "http://127.0.0.1:9999"
 VOCAL_SEPARATE_OUTPUT = os.path.join(VOCAL_SEPARATE_DIR, "static", "files")
+
+# What was chosen in the applet: ticked steps, video quality... (git-ignored)
+SETTINGS_FILE = os.path.join(APPLET_DIR, "pipeline_settings.json")
+
+# The light install (install.bat light) has neither, and can only spread words evenly over a line
+HAS_ALIGNER = all(importlib.util.find_spec(m) for m in ("torch", "torchaudio"))
+HAS_WHISPERX = HAS_ALIGNER and importlib.util.find_spec("whisperx") is not None
 
 TIMING_VIDEO = os.path.join(PROJECT_ROOT, "timing_video.mp4")
 

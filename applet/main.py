@@ -1,9 +1,15 @@
 import os
+import sys
 import customtkinter as ctk
 from tkinter import filedialog
 from editor_panel import EditorPanel
 from creator_panel import CreatorPanel
 from lyrics_source_panel import LyricsSourcePanel
+
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "launcher", "karaoke.ico")
+if sys.platform == "win32":     # its own taskbar button with our icon, instead of Python's
+    import ctypes
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KaraokeMaker.Applet")
 
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
@@ -13,7 +19,9 @@ class KaraokeMakerApplet(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("Karaoke Maker Applet")
+        self.title("Karaoke Maker")
+        if os.path.exists(ICON):
+            self.iconbitmap(ICON)
         self.geometry("1440x900")
 
         self.grid_rowconfigure(0, weight=1)
