@@ -30,8 +30,10 @@ VOCAL_SEPARATE_OUTPUT = os.path.join(VOCAL_SEPARATE_DIR, "static", "files")
 # What was chosen in the applet: ticked steps, video quality... (git-ignored)
 SETTINGS_FILE = os.path.join(APPLET_DIR, "pipeline_settings.json")
 
-# The light install (install.bat light) has neither, and can only spread words evenly over a line
-HAS_ALIGNER = all(importlib.util.find_spec(m) for m in ("torch", "torchaudio"))
+# The light install (install.bat light) has neither, and can only spread words evenly over a line.
+# light.txt switches both off on a weak PC that does have the packages.
+LIGHT = os.path.exists(os.path.join(PROJECT_ROOT, "light.txt"))
+HAS_ALIGNER = not LIGHT and all(importlib.util.find_spec(m) for m in ("torch", "torchaudio"))
 HAS_WHISPERX = HAS_ALIGNER and importlib.util.find_spec("whisperx") is not None
 
 TIMING_VIDEO = os.path.join(PROJECT_ROOT, "timing_video.mp4")

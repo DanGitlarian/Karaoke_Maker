@@ -24,6 +24,7 @@ if "%ANSWER%"=="2" set "KIND=light"
 :chosen
 echo.
 echo Chosen: %KIND%
+if /i "%KIND%"=="light" (echo Light mode. Delete this file to use WhisperX and exact timing.>light.txt) else if exist light.txt del light.txt
 echo.
 
 if exist "venv_whisperx\Scripts\python.exe" (

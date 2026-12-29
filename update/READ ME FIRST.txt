@@ -1,0 +1,17 @@
+KARAOKE MAKER - UPDATE
+
+1. Right-click the zip and choose "Extract All".
+2. Open the new folder and double-click UPDATE.bat.
+   If Windows shows a blue "protected your PC" window: More info > Run anyway.
+3. Press a key and wait until it says DONE.
+4. Start it with "Karaoke Maker" on the desktop.
+
+Your songs are not touched. The old applet and scripts are moved to a folder
+called old_version_(date) inside your Karaoke Maker folder.
+
+FIRST SONG
+- Type "Artist - Song" or paste a YouTube link under Quick Karaoke.
+- For a song you already have: Select Song Folder, tick the steps, Run ticked steps.
+- Video is set to "Weak PC: 720p", which is about 4x faster than before.
+
+If something goes wrong, send a screenshot of the window.

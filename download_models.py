@@ -231,7 +231,7 @@ FULL_ONLY = ("timing", "whisper", "align")     # useless without torch, see inst
 
 
 def is_light():
-    return os.path.exists(VENV_PY) and not os.path.isdir(os.path.join(ROOT, "venv_whisperx", "Lib", "site-packages", "torch"))
+    return os.path.exists(os.path.join(ROOT, "light.txt")) or os.path.exists(VENV_PY) and not os.path.isdir(os.path.join(ROOT, "venv_whisperx", "Lib", "site-packages", "torch"))
 
 
 ITEMS = {
